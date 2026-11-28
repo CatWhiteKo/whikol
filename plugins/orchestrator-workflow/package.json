@@ -1,0 +1,25 @@
+{
+  "name": "@whikol/plugin-orchestrator-workflow",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@whikol/sdk": "workspace:*",
+    "cordis": "^4.0.0-rc.14",
+    "zod": "^3.24.1"
+  }
+}

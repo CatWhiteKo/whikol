@@ -1,0 +1,7 @@
+{
+  "nodes": [
+    { "id": "input", "type": "input", "x": 20, "y": 60 },
+    { "id": "output", "type": "output", "x": 240, "y": 60 }
+  ],
+  "edges": [{ "from": "input", "to": "output" }]
+}

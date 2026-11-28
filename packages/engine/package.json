@@ -1,0 +1,42 @@
+{
+  "name": "@whikol/engine",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@whikol/plugin-memory-vector": "workspace:*",
+    "@whikol/plugin-orchestrator-workflow": "workspace:*",
+    "@whikol/plugin-orchestrator-debate": "workspace:*",
+    "@whikol/plugin-orchestrator-basic": "workspace:*",
+    "zod": "^3.24.1",
+    "@whikol/plugin-storage-sqlite": "workspace:*",
+    "@whikol/plugin-provider-claude": "workspace:*",
+    "@whikol/plugin-provider-openai": "workspace:*",
+    "@whikol/plugin-provider-gemini": "workspace:*",
+    "@whikol/plugin-provider-deepseek": "workspace:*",
+    "@whikol/plugin-router": "workspace:*",
+    "@whikol/plugin-provider-local": "workspace:*",
+    "@whikol/core": "workspace:*",
+    "@whikol/plugin-tool-registry": "workspace:*",
+    "@whikol/plugin-tool-filesystem": "workspace:*",
+    "@whikol/plugin-mcp-bridge": "workspace:*",
+    "@whikol/plugin-a2a-bridge": "workspace:*",
+    "@whikol/sdk": "workspace:*",
+    "cordis": "^4.0.0-rc.14",
+    "hono": "^4.6.16",
+    "@hono/node-server": "^1.13.7",
+    "pino": "^9.6.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.5.14"
+  }
+}

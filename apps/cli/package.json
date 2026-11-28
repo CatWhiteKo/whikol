@@ -1,0 +1,16 @@
+{
+  "name": "@whikol/cli",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": { "whikol": "./dist/bin.js" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run",
+    "start": "node dist/bin.js"
+  },
+  "dependencies": { "@whikol/core": "workspace:*", "ws": "^8.18.0" },
+  "devDependencies": { "@types/ws": "^8.5.14", "@whikol/engine": "workspace:*", "@whikol/plugin-storage-sqlite": "workspace:*" }
+}

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+target/
+.turbo/
+*.log
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.local
+.pnpm-store/
+.whikol/
