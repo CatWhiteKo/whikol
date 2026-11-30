@@ -21,3 +21,7 @@ pnpm whikol repl
 在 REPL 中输入 `/sessions` 查看会话 ID，`/use <会话ID>` 接续已有会话，`/new` 开始新对话，`/exit` 退出。单次 `chat` 将模型文本写入标准输出，将会话 ID 写入标准错误，方便保存回复或交给脚本处理。
 
 在桌面侧栏打开「插件管理」，或使用 `pnpm whikol plugin list` 查看引擎提供的插件 ID、安装状态和可配置字段。CLI 通过 `--config` 读取 JSON 配置文件。插件所需的云模型密钥由引擎启动环境提供。
+
+引擎支持手动同步会话和消息到 S3。启动引擎前设置 `WHIKOL_SYNC_BACKEND=s3`、`WHIKOL_SYNC_S3_BUCKET`、`AWS_REGION`、`AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`。临时凭据还需要 `AWS_SESSION_TOKEN`。可用 `WHIKOL_SYNC_S3_KEY` 指定对象键（默认 `whikol-sync.json`），使用兼容服务时可指定 HTTPS 地址 `WHIKOL_SYNC_S3_ENDPOINT`。
+
+运行 `pnpm whikol sync` 后，引擎拉取远端快照，与本机全部会话（含已归档会话）及消息合并，再上传并更新本机数据库。CLI 输出本轮是否拉取到远端快照及冲突记录。凭据只由引擎进程读取，启动服务不会触发上传。

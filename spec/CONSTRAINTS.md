@@ -123,8 +123,13 @@
 ### 许可证检查
 
 ```bash
-# CI 中自动检查依赖许可证
-pnpm dlx license-checker-rspack --failOn "GPL-2.0;GPL-3.0;AGPL-3.0;SSPL"
+# 从仓库根目录检查 pnpm 锁定的全部平台依赖
+pnpm license-checker
+osv-scanner scan source --offline-vulnerabilities --download-offline-databases --lockfile=pnpm-lock.yaml
+
+# 从桌面 Rust 工程检查 Cargo.lock 对应的许可证和 RustSec 公告
+cd apps/desktop/src-tauri
+cargo deny --locked check advisories licenses
 ```
 
 ---

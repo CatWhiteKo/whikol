@@ -57,6 +57,21 @@ export async function startEngineServer(
   app.route('/agents', agentRoutes(kernel));
   app.route('/memories', memoryRoutes(kernel));
   app.route('/', a2aRoutes(kernel, allowlist));
+  let syncing = false;
+  app.post('/sync', async (c) => {
+    // 只接受本地客户端的显式动作。浏览器来源与 Fetch Metadata 均不属于 CLI。
+    if (c.req.header('origin') !== undefined || c.req.header('sec-fetch-site') !== undefined ||
+        c.req.header('x-whikol-action') !== 'sync') return c.json({ error: '请使用本机 whikol sync' }, 403);
+    const service = kernel.ctx.sync;
+    if (!service) return c.json({ error: '请在引擎启动环境中配置 WHIKOL_SYNC_BACKEND=s3' }, 503);
+    if (syncing) return c.json({ error: '同步正在进行中' }, 409);
+    syncing = true;
+    try {
+      return c.json(await service.sync());
+    } finally {
+      syncing = false;
+    }
+  });
   app.get('/tools', async (c) =>
     c.json({
       tools: kernel.ctx.toolRegistry.list(

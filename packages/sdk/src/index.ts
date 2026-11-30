@@ -61,7 +61,14 @@ export interface AddMessageInput {
   parentId?: string;
 }
 
+export interface SyncHistory {
+  conversations: readonly Conversation[];
+  messages: readonly StoredMessage[];
+}
+
 export interface StorageService {
+  /** 基线来自发起同步时的本地历史，用于保护等待网络期间发生的改动。 */
+  importSyncHistory(incoming: SyncHistory, baseline: SyncHistory): Promise<void>;
   listAgents(): Promise<Agent[]>;
   getAgent(id: string): Promise<Agent | undefined>;
   createAgent(input: AgentInput): Promise<Agent>;

@@ -6,6 +6,7 @@
   "packageManager": "pnpm@9.15.4",
   "type": "module",
   "scripts": {
+    "license-checker": "node scripts/license-checker.mjs",
     "whikol": "node apps/cli/dist/bin.js",
     "build": "turbo run build",
     "dev": "turbo run dev",
@@ -17,7 +18,9 @@
   "devDependencies": {
     "@eslint/js": "^9.18.0",
     "eslint": "^9.18.0",
+    "js-yaml": "4.3.2",
     "prettier": "^3.4.2",
+    "spdx-license-ids": "3.0.24",
     "turbo": "^2.3.3",
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.20.0",

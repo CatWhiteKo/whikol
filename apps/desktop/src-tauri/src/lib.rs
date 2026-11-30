@@ -1,4 +1,5 @@
 use serde::Serialize;
+mod updater;
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -112,6 +113,7 @@ fn restart_engine(app: AppHandle, state: State<'_, EngineState>) -> EngineStatus
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
@@ -161,7 +163,7 @@ pub fn run() {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_engine_status, restart_engine])
+        .invoke_handler(tauri::generate_handler![get_engine_status, restart_engine, updater::updater_check, updater::updater_install])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 

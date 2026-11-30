@@ -10,6 +10,7 @@ const help = `Whikol CLI
   whikol run <工作流.json> --goal <目标>    也可直接运行包含 mode 和 goal 的编排请求
   whikol plugin list | install <ID> | enable <ID> | disable <ID> | reload <ID> | uninstall <ID>
   whikol plugin install/reload <ID> --config <配置.json>
+  whikol sync                     将本机和已配置的 S3 会话快照合并并同步
   whikol --url http://127.0.0.1:19831       指定本机引擎，也可设置 WHIKOL_ENGINE_URL
   whikol --help
 REPL 命令：/help、/sessions、/use <会话 ID>、/new、/exit。`;
@@ -28,6 +29,11 @@ async function main() {
   if (values.help || positionals[0] === 'help') { console.log(help); return; }
   const client = new EngineClient(values.url ?? process.env['WHIKOL_ENGINE_URL'] ?? 'http://127.0.0.1:19831');
   const [command = 'repl', ...args] = positionals;
+  if (command === 'sync') {
+    if (args.length) throw new Error('whikol sync 不接受位置参数');
+    console.log(JSON.stringify(await client.request('/sync', 'POST', undefined, { 'x-whikol-action': 'sync' }), null, 2));
+    return;
+  }
   if (command === 'plugin') {
     const [action = 'list', pluginId] = args;
     if (action === 'list' && !pluginId) { console.log(JSON.stringify(await client.request('/plugins'), null, 2)); return; }

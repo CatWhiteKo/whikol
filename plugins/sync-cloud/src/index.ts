@@ -1,4 +1,3 @@
-import type { Conversation } from '@whikol/core';
 import { Service, type Context, type StorageService, type StoredMessage } from '@whikol/sdk';
 import { z } from 'zod';
 import { GistBackend } from './gist.js';
@@ -27,6 +26,7 @@ const S3ConfigSchema = z.object({
   region: z.string().min(1),
   accessKeyId: z.string().min(1),
   secretAccessKey: z.string().min(1),
+  sessionToken: z.string().min(1).optional(),
   key: z.string().min(1).optional(),
   endpoint: z.string().url().optional(),
 }).strict();
@@ -82,66 +82,18 @@ export class SyncCloudService extends Service {
     return { conversations, messages };
   }
 
-  private async applyConversation(conversation: Conversation, existing: Conversation | undefined): Promise<void> {
-    if (!existing) {
-      await this.storage.createConversation({
-        id: conversation.id,
-        title: conversation.title,
-        agentId: conversation.agentId,
-        modelId: conversation.modelId,
-      });
-    }
-    const unchanged = existing
-      && existing.title === conversation.title
-      && existing.modelId === conversation.modelId
-      && existing.pinned === conversation.pinned
-      && existing.archived === conversation.archived
-      && existing.agentId === conversation.agentId;
-    if (unchanged) return;
-    await this.storage.updateConversation(conversation.id, {
-      title: conversation.title,
-      modelId: conversation.modelId,
-      pinned: conversation.pinned,
-      archived: conversation.archived,
-      agentId: conversation.agentId ?? null,
-    });
-  }
-
-  private async applySnapshot(snapshot: SyncSnapshot): Promise<void> {
-    const localConversations = new Map(
-      (await this.storage.listConversations({ includeArchived: true })).map((item) => [item.id, item] as const),
-    );
-    for (const conversation of snapshot.conversations) {
-      await this.applyConversation(conversation, localConversations.get(conversation.id));
-    }
-
-    // 消息只追加：收集本地已有的消息 id，跳过已存在的，避免重复写入或覆盖历史记录。
-    const existingMessageIds = new Set<string>();
-    for (const conversation of snapshot.conversations) {
-      for (const message of await this.storage.listMessages(conversation.id)) existingMessageIds.add(message.id);
-    }
-    for (const message of snapshot.messages) {
-      if (existingMessageIds.has(message.id)) continue;
-      await this.storage.addMessage({
-        id: message.id,
-        conversationId: message.conversationId,
-        message,
-        parentId: message.parentId,
-      });
-    }
-  }
-
   /**
    * 拉取远端快照、与本地合并（冲突按 updatedAt 新值优先，默认 last-write-wins），
-   * 将合并结果写回本地存储，再把合并后的快照整体上传，保证双端收敛到同一状态。
+   * 云端接受合并结果后，将本轮增量写回本地。
    * 返回值中的 conflicts 供上层 UI 提示用户哪些会话被远端覆盖。
    */
   async sync(): Promise<SyncResult> {
     const local = await this.collectSnapshot();
     const remote = await this.backend.pull();
     const { snapshot, conflicts } = mergeSnapshots(local, remote);
-    await this.applySnapshot(snapshot);
-    await this.backend.push(snapshot);
+    // 云端确认接受该版本后才写入本地，否则版本冲突会把已过期的远端数据留在本机。
+    await this.backend.push(snapshot, remote);
+    await this.storage.importSyncHistory(snapshot, local);
     return { conflicts, pulled: remote !== undefined };
   }
 }

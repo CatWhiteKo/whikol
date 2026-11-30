@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { getLanguagePreference, setLanguagePreference, type LanguagePreference } from '../../i18n.js';
 import { useChatStore } from '../../stores/chat-store.js';
+import { UpdateSettings } from './UpdateSettings.js';
 
 export function SettingsModal() {
   const { t } = useTranslation();
@@ -11,7 +12,7 @@ export function SettingsModal() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="settings-title" className="w-full max-w-lg rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-6 shadow-xl">
+      <div role="dialog" aria-modal="true" aria-labelledby="settings-title" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-6 shadow-xl">
         <div className="mb-4 flex items-center justify-between">
           <h2 id="settings-title" className="text-lg font-semibold text-[var(--text-primary)]">{t('settings.title')}</h2>
           <button
@@ -25,6 +26,7 @@ export function SettingsModal() {
         </div>
 
         <div className="space-y-4">
+          <UpdateSettings />
           <label className="block text-xs font-medium text-[var(--text-secondary)]">
             {t('settings.language')}
             <select value={getLanguagePreference()} onChange={(event) => setLanguagePreference(event.target.value as LanguagePreference)}

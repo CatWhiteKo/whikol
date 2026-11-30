@@ -1,4 +1,5 @@
 export const shellZh = {
+  updater: {mode: '检查更新的方式', auto: '自动（启动时及每六小时）', manual: '手动', off: '关闭', title: '软件更新', check: '检查更新', install: '安装 {{version}}', confirm: '现在下载并安装 {{version}}？应用可能会重启。', checking: '正在检查更新…', available: '发现新版本 {{version}}', current: '当前已是最新版本。', installing: '正在下载并安装…', installed: '更新已安装。', failed: '更新失败。'},
   sidebar: {
     new: '新对话', search: '搜索对话…', today: '今天', yesterday: '昨天', older: '更早',
     rename: '重命名对话', remove: '删除对话',
@@ -21,6 +22,7 @@ export const shellZh = {
 };
 
 export const shellEn = {
+  updater: {mode: 'Update check preference', auto: 'Automatically (at startup and every six hours)', manual: 'Manually', off: 'Off', title: 'Software updates', check: 'Check for updates', install: 'Install {{version}}', confirm: 'Download and install {{version}} now? The app may restart.', checking: 'Checking for updates…', available: 'Version {{version}} is available.', current: 'You are up to date.', installing: 'Downloading and installing…', installed: 'Update installed.', failed: 'Update failed.'},
   sidebar: {
     new: 'New conversation', search: 'Search conversations…', today: 'Today', yesterday: 'Yesterday', older: 'Earlier',
     rename: 'Rename conversation', remove: 'Delete conversation',

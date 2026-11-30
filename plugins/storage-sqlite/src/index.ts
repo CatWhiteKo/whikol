@@ -6,8 +6,9 @@ import {
   type CreateConversationInput,
   type StorageService,
   type StoredMessage,
+  type SyncHistory,
 } from '@whikol/sdk';
-import { asc, desc, eq } from 'drizzle-orm';
+import { asc, desc, eq, sql } from 'drizzle-orm';
 import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -266,9 +267,54 @@ export class SqliteStorageService extends Service implements StorageService {
       .select()
       .from(schema.messages)
       .where(eq(schema.messages.conversationId, conversationId))
-      .orderBy(asc(schema.messages.createdAt))
+      .orderBy(asc(schema.messages.createdAt), sql`rowid`)
       .all();
     return rows.map((r) => this.toStoredMessage(r));
+  }
+
+  async importSyncHistory(incoming: SyncHistory, baseline: SyncHistory): Promise<void> {
+    const originals = new Map(baseline.conversations.map(item => [item.id, item]));
+    const knownMessages = new Set(baseline.messages.map(item => item.id));
+    const removed = new Set<string>();
+    const exists = this.sqlite.prepare('SELECT 1 FROM conversations WHERE id = ?');
+    const insert = this.sqlite.prepare(`INSERT INTO conversations
+      (id, title, agent_id, model_id, created_at, updated_at, pinned, archived) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+    // 同毫秒内也可能有两次编辑，因此连同可编辑字段一起比较，并使用 IS 匹配空绑定。
+    const update = this.sqlite.prepare(`UPDATE conversations SET
+      title=?, agent_id=?, model_id=?, created_at=?, updated_at=?, pinned=?, archived=?
+      WHERE id=? AND title=? AND agent_id IS ? AND model_id IS ? AND created_at=? AND updated_at=? AND pinned=? AND archived=?`);
+    const values = (item: Conversation) => [
+      item.title, item.agentId ?? null, item.modelId ?? null, item.createdAt, item.updatedAt,
+      Number(item.pinned), Number(item.archived),
+    ];
+    const append = this.sqlite.prepare(`INSERT INTO messages
+      (id, conversation_id, role, content, provider_id, model_id, token_usage, latency_ms, created_at, parent_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`);
+
+    // 同步事务内不让出执行权，后续消息写入失败时，会话改动也必须回滚。
+    this.sqlite.exec('BEGIN IMMEDIATE');
+    try {
+      for (const item of incoming.conversations) {
+        const original = originals.get(item.id);
+        if (!exists.get(item.id)) {
+          if (original) removed.add(item.id);
+          else insert.run(item.id, ...values(item));
+        } else if (original && Date.parse(item.updatedAt) > Date.parse(original.updatedAt)) {
+          update.run(...values(item), item.id, ...values(original));
+        }
+      }
+      for (const item of incoming.messages) {
+        if (knownMessages.has(item.id) || removed.has(item.conversationId)) continue;
+        const meta = item.metadata;
+        append.run(item.id, item.conversationId, item.role, JSON.stringify(item.content),
+          meta?.providerId ?? null, meta?.modelId ?? null, meta?.tokens ? JSON.stringify(meta.tokens) : null,
+          meta?.latencyMs ?? null, item.createdAt, item.parentId ?? null);
+      }
+      this.sqlite.exec('COMMIT');
+    } catch (error) {
+      this.sqlite.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   private toConversation(row: typeof schema.conversations.$inferSelect): Conversation {

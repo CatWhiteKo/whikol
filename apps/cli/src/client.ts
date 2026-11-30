@@ -13,9 +13,9 @@ export class EngineClient {
     this.origin = url.origin;
   }
 
-  async request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  async request<T>(path: string, method = 'GET', body?: unknown, headers?: Record<string, string>): Promise<T> {
     const response = await fetch(this.origin + path, {
-      method, headers: { 'content-type': 'application/json' },
+      method, headers: { 'content-type': 'application/json', ...headers }, redirect: 'error',
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const content = await response.text();

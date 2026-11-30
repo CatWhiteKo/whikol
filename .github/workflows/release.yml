@@ -6,6 +6,8 @@ on:
   pull_request:
     paths:
       - 'apps/desktop/**'
+      - '.github/scripts/**'
+      - 'scripts/verify-updater-signature.mjs'
       - '.github/workflows/release.yml'
   workflow_dispatch:
 
@@ -14,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-desktop:
@@ -70,6 +72,7 @@ jobs:
 
       # 签名变量仅在 secret 存在时导出：Tauri 只判断变量是否存在，空字符串会导致签名步骤报错
       - name: Configure code signing
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -100,7 +103,7 @@ jobs:
 
       - name: Import Windows Authenticode certificate
         id: wincert
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
@@ -115,31 +118,74 @@ jobs:
           $securePw = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
           $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $securePw
           Remove-Item $pfx
-          $override = @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint } } } | ConvertTo-Json -Depth 5 -Compress
-          $file = Join-Path $env:RUNNER_TEMP 'tauri.sign.conf.json'
-          Set-Content -Path $file -Value $override -Encoding utf8NoBOM
-          "args=--config $file" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "WINDOWS_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
 
       - name: Build Tauri bundles
-        uses: tauri-apps/tauri-action@v0
+        working-directory: apps/desktop
+        shell: pwsh
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          projectPath: apps/desktop
-          tauriScript: pnpm tauri
-          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${{ steps.wincert.outputs.args }}
-          tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
-          releaseName: Whikol Agent ${{ github.ref_name }}
-          releaseBody: See CHANGELOG for details.
-          releaseDraft: true
-          prerelease: false
+          WHIKOL_UPDATER_PUBLIC_KEY: ${{ vars.WHIKOL_UPDATER_PUBLIC_KEY }}
+          WHIKOL_UPDATER_ENDPOINT: ${{ github.server_url }}/${{ github.repository }}/releases/latest/download/latest.json
+          BUILD_TARGET: ${{ matrix.target }}
+          BUNDLES: ${{ matrix.bundles }}
+        run: |
+          $config = @{ bundle = @{ createUpdaterArtifacts = $false } }
+          if ($env:GITHUB_REF -like 'refs/tags/v*') {
+            if ([string]::IsNullOrWhiteSpace($env:WHIKOL_UPDATER_PUBLIC_KEY) -or [string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
+              throw 'Release tags require WHIKOL_UPDATER_PUBLIC_KEY and TAURI_SIGNING_PRIVATE_KEY'
+            }
+            $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+            if ($env:GITHUB_REF_NAME -cne "v$version") { throw 'Release tag must match the Tauri app version' }
+            $config.bundle.createUpdaterArtifacts = $true
+            $config.plugins = @{ updater = @{ pubkey = $env:WHIKOL_UPDATER_PUBLIC_KEY; endpoints = @($env:WHIKOL_UPDATER_ENDPOINT) } }
+            if ($env:WINDOWS_THUMBPRINT) { $config.bundle.windows = @{ certificateThumbprint = $env:WINDOWS_THUMBPRINT } }
+          }
+          $file = Join-Path $env:RUNNER_TEMP 'release.conf.json'
+          $config | ConvertTo-Json -Depth 8 | Set-Content $file -Encoding utf8NoBOM
+          pnpm tauri build --target $env:BUILD_TARGET --bundles $env:BUNDLES --config $file
+          exit $LASTEXITCODE
 
       - uses: actions/upload-artifact@v4
         with:
           name: whikol-agent-${{ matrix.target }}
           path: |
-            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi*
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz*
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
-            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage*
           if-no-files-found: error
+
+  draft-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-desktop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: whikol-agent-*
+          path: artifacts
+      - name: Install minisign verifier
+        run: sudo apt-get update && sudo apt-get install -y minisign
+      - name: Collect signed updates across all four targets
+        env:
+          WHIKOL_UPDATER_PUBLIC_KEY: ${{ vars.WHIKOL_UPDATER_PUBLIC_KEY }}
+        run: node .github/scripts/update-manifest.mjs artifacts release
+      - name: Upload draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # 草稿重跑复用同一发布；已公开的版本必须保持不可变。
+          if existing="$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft' 2>/dev/null)"; then
+            test "$existing" = true
+            gh release upload "$GITHUB_REF_NAME" release/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release/* --verify-tag --draft --title "Whikol Agent $GITHUB_REF_NAME" --generate-notes
+          fi

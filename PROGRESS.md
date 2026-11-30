@@ -5,8 +5,11 @@
 ## 当前阶段
 
 - **阶段**：Phase 4 生产化
-- **当前焦点**：4.1 自动更新/云同步/A2A/安全加固 进行中（`[x]` A2A 插件 `plugins/a2a-bridge`）
-- **最近更新**：2026-11-28
+- **当前焦点**：[!] 4.1 依赖审计验收受阻。pnpm 有 12 项许可证待处理、8 条安全公告，Cargo 有 25 项许可证待处理、2 条 RustSec 公告。详见 [审计记录](./spec/DEPENDENCY-AUDIT.md)。
+- **最近更新**：2026-11-30
+- [x] 4.1 桌面更新检查、签名安装与四目标发布清单实现。配置见 `spec/INFRA.md`。
+- [ ] 4.1 差分传输与真实安装包跨版本升级。
+- [x] 4.1 S3 手动同步。入口为 `pnpm whikol sync`，配置见 `spec/CLI.md`。真实 SQLite 与模拟 S3 已验证签名、并发冲突和事务导入。全仓构建、类型检查、lint 和测试共 84 项通过。真实存储桶待联调。
 
 ---
 
@@ -18,7 +21,7 @@
 | Phase 1: 核心骨架（MVP） | `[x]` | Monorepo + Cordis 内核 + Claude/OpenAI + Tauri + Chat UI + SQLite |
 | Phase 2: 核心能力扩展    | `[x]` | DeepSeek/Gemini/本地模型 + MCP + 路由 + 对比视图 + Agent 角色 + i18n        |
 | Phase 3: 高级编排与生态   | `[x]` | 多 Agent 协作/辩论/工作流 + RAG 记忆 + CLI + 插件热重载 UI                     |
-| Phase 4: 生产化       | `[/]` | 自动更新 + 多平台签名 + 云同步 + A2A + 安全审计（当前：Tauri updater）                    |
+| Phase 4: 生产化       | `[/]` | 自动更新、多平台签名、云同步、A2A 与安全审计（当前跟进依赖审计结果） |
 
 ---
 
@@ -86,4 +89,6 @@
 - 2026-11-28：4.1 A2A 插件完成。`plugins/a2a-bridge` 提供 Agent Card、`message/send` / `tasks/get` JSON-RPC 与客户端工具 `a2a_send_task`；引擎 `/.well-known/agent.json`、`/a2a` 经 `WHIKOL_TOOLS_CONFIG` 的 `a2a` 段启用，配置见 `spec/MCP.md`。a2a-bridge 6 项、engine 依赖链 72 项、CLI 22 项检查通过。未与第三方 A2A Agent 联调。
 
 - 2026-11-28：4.1 多平台构建与签名 CI 完成。新增 `.github/workflows/release.yml`（tauri-action 矩阵：Windows `.msi`、macOS arm64/x64 `.dmg`、Linux `.deb`/`.AppImage`；签名 secrets 缺省时产出未签名包），`tauri.conf.json` 补全图标与 bundle 元数据，`icons/` 由 `app-icon.svg` 生成。actionlint 与全量 typecheck / lint / test（74/74）、`cargo check` 通过。CI 矩阵语法已验证，真实三平台构建未在本机验收。
+
+- 2026-11-28：4.1 云同步插件 `plugins/sync-cloud` 完成。统一 `SyncBackend` 接口 + `SyncCloudService`（`@whikol/sdk` Service，`inject: ['storage']`）；WebDAV 后端（GET/PUT/MKCOL，Basic 认证，注入 `fetchImpl`）完整实现，Gist 后端（GitHub API `PATCH`/`GET`）完整实现，S3 后端仅配置校验与接口占位，调用即显式抛错并标注 TODO（缺 SigV4 签名），不会伪装成功。冲突解决基于 `Conversation.updatedAt` 字符串比较，默认 last-write-wins（远端更新时覆盖本地并记录冲突供上层提示），消息按 id 去重只追加。所有后端凭据均由调用方在构造时注入，插件自身不落盘、不写日志、不硬编码。新增 5 个测试文件、16 项用例（merge/webdav/gist/s3 单测 + SyncCloudService.sync 集成测试，集成测试用 `vi.stubGlobal('fetch', ...)` 模拟远端）。因根 `package.json` 未声明 `@types/node`，参照 `a2a-bridge`/`memory-vector` 补充 `devDependencies.\"@types/node\": \"^26.6.11\"` 后类型检查通过；`gist.ts`/`webdav.ts` 的 `headers()` 返回类型由 `HeadersInit` 改为 `Record<string, string>`（与实际返回值一致）。`typecheck`、`test`（16/16）、`lint`、`build` 均已在本机实际运行并通过，真实 WebDAV/GitHub Gist 服务端未联调。
 

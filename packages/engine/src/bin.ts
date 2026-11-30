@@ -1,4 +1,5 @@
 import { configureTools } from './configure-tools.js';
+import { configureSync } from './configure-sync.js';
 import { sqliteStoragePlugin } from '@whikol/plugin-storage-sqlite';
 import { PluginManager, providerCatalog } from './plugins.js';
 import { RouterConfigSchema } from '@whikol/plugin-router';
@@ -21,6 +22,7 @@ async function main() {
   kernel.logger.info({ port, dbPath }, 'starting whikol engine');
 
   await kernel.loadPlugin('storage', sqliteStoragePlugin, { dbPath }).await();
+  await configureSync(kernel, process.env);
   const memoryPath = process.env['WHIKOL_MEMORY_DB_PATH'] ?? (dbPath === ':memory:' ? ':memory:' : join(dirname(dbPath), 'whikol-vec.db'));
   await kernel.loadPlugin('memory-vector', MemoryVectorService, { dbPath: memoryPath }).await();
   await importChatHistory(kernel);

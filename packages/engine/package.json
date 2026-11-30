@@ -18,6 +18,7 @@
     "@whikol/plugin-orchestrator-basic": "workspace:*",
     "zod": "^3.24.1",
     "@whikol/plugin-storage-sqlite": "workspace:*",
+    "@whikol/plugin-sync-cloud": "workspace:*",
     "@whikol/plugin-provider-claude": "workspace:*",
     "@whikol/plugin-provider-openai": "workspace:*",
     "@whikol/plugin-provider-gemini": "workspace:*",

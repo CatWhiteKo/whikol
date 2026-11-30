@@ -14,9 +14,15 @@ importers:
       eslint:
         specifier: ^9.18.0
         version: 9.39.5(jiti@2.7.0)
+      js-yaml:
+        specifier: 4.3.2
+        version: 4.3.2
       prettier:
         specifier: ^3.4.2
         version: 3.10.1
+      spdx-license-ids:
+        specifier: 3.0.24
+        version: 3.0.24
       turbo:
         specifier: ^2.3.3
         version: 2.11.13
@@ -184,6 +190,9 @@ importers:
       '@whikol/plugin-storage-sqlite':
         specifier: workspace:*
         version: link:../../plugins/storage-sqlite
+      '@whikol/plugin-sync-cloud':
+        specifier: workspace:*
+        version: link:../../plugins/sync-cloud
       '@whikol/plugin-tool-filesystem':
         specifier: workspace:*
         version: link:../../plugins/tool-filesystem
@@ -3283,6 +3292,9 @@ packages:
 
   space-separated-tokens@2.0.2:
     resolution: {integrity: sha512-PEGlAwrG8yXGXRjW32fGbg66JAlOAwbObuqVoJpv/mRgoWDQfgH1wDPvtzWyUSNAXBGSk8h755YDbbcEy3SH2Q==}
+
+  spdx-license-ids@3.0.24:
+    resolution: {integrity: sha512-cLS9TtWkIQFyLkJ3/5aFQAOHOSKTlOs/7WDut/XPSdjom1fJhUdkepeJAKXa9Y05+FabHd0sti+Et559vDtkpQ==}
 
   split2@4.2.0:
     resolution: {integrity: sha512-UcjcJOWknrNkF6PLX83qcHM6KHgVKNkV62Y8a5uYDVv9ydGQVwAHMKqHdJje1VTWpljG0WYpCDhrCdAOYH4TWg==}
@@ -6726,6 +6738,8 @@ snapshots:
   source-map-js@1.2.4: {}
 
   space-separated-tokens@2.0.2: {}
+
+  spdx-license-ids@3.0.24: {}
 
   split2@4.2.0: {}
 

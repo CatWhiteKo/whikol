@@ -155,23 +155,11 @@ jobs:
 
 ## 自动更新
 
-```typescript
-// Tauri updater 配置
-{
-  "updater": {
-    "active": true,
-    "dialog": true,  // 弹出更新对话框
-    "endpoints": [
-      "https://releases.whikol.dev/{{target}}/{{arch}}/{{current_version}}"
-    ],
-    "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6..."  // 签名公钥
-  }
-}
-```
-
-- 检查频率：启动时 + 每 6 小时
-- 更新方式：增量更新（仅下载差异）
-- 用户控制：可配置自动更新 / 手动更新 / 关闭
+- 桌面设置支持自动、手动和关闭。自动模式在启动时及每六小时检查，安装前显示版本并要求确认。
+- 发布版从 GitHub Releases 的 `CatWhiteKo/whikol-agent/releases/latest/download/latest.json` 检查更新。客户端需要能够匿名读取清单和下载包。
+- 发布标签必须与 `tauri.conf.json` 版本一致，例如版本 `0.1.0` 对应 `v0.1.0`。在 GitHub Actions Variables 设置 `WHIKOL_UPDATER_PUBLIC_KEY`，Secrets 设置对应的 `TAURI_SIGNING_PRIVATE_KEY` 及其密码（如有）。
+- 四个目标均构建成功后，发布作业核验每个包的签名与签名版本，汇总清单并上传草稿。将草稿发布为可访问的正式版本后，已安装的客户端才能检查到它。
+- 目前下载完整签名更新包。PRD 要求的二进制差分传输待实现。实际跨版本安装和安装后引擎启动仍需发布环境验收。
 
 ---
 

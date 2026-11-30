@@ -3,8 +3,8 @@ import type { StoredMessage } from '@whikol/sdk';
 import type { MergeResult, SyncConflict, SyncSnapshot } from './types.js';
 
 function laterConversation(local: Conversation, remote: Conversation): { winner: Conversation; resolved: 'local' | 'remote' } {
-  // updatedAt 是 ISO 8601 字符串，可直接按字典序比较；相等时保留本地，避免无意义的写回。
-  if (remote.updatedAt > local.updatedAt) return { winner: remote, resolved: 'remote' };
+  // 带时区偏移的时间戳须比较实际时刻，字符串顺序不能判断哪次编辑更晚。
+  if (Date.parse(remote.updatedAt) > Date.parse(local.updatedAt)) return { winner: remote, resolved: 'remote' };
   return { winner: local, resolved: 'local' };
 }
 

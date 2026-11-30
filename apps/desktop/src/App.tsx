@@ -7,6 +7,7 @@ import { WorkflowView } from './components/workflow/WorkflowView.js';
 import { MemoryView } from './components/memory/MemoryView.js';
 import { PluginsView } from './components/plugins/PluginsView.js';
 import { useChatStore } from './stores/chat-store.js';
+import { scheduleUpdateChecks, useUpdateStore } from './stores/update-store.js';
 
 export default function App() {
   const { loadInitial, refreshConversations, toggleSidebar, createConversation, toggleTheme, page, setPage } = useChatStore();
@@ -17,6 +18,8 @@ export default function App() {
   }, [refreshConversations]);
 
   useEffect(watchLanguage, []);
+  const updateMode = useUpdateStore((state) => state.mode);
+  useEffect(() => scheduleUpdateChecks(updateMode), [updateMode]);
 
   useEffect(() => {
     void loadInitial();

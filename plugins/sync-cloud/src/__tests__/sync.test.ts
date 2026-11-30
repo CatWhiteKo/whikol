@@ -20,6 +20,13 @@ function createMockStorage(seedConversations: Conversation[] = [], seedMessages:
   const messages = new Map(seedMessages.map((m) => [m.id, m] as const));
   let counter = 0;
   const storage: StorageService = {
+    importSyncHistory: async (incoming, baseline) => {
+      const originals = new Map(baseline.conversations.map(item => [item.id, item]));
+      for (const item of incoming.conversations) {
+        if (conversations.get(item.id) === originals.get(item.id)) conversations.set(item.id, item);
+      }
+      for (const item of incoming.messages) if (!messages.has(item.id)) messages.set(item.id, item);
+    },
     listAgents: async () => [],
     getAgent: async () => undefined,
     createAgent: async () => {
