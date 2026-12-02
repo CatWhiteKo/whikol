@@ -22,5 +22,8 @@
     "@whikol/plugin-provider-openai": "workspace:*",
     "@whikol/sdk": "workspace:*",
     "cordis": "^4.0.0-rc.14"
+  },
+  "optionalDependencies": {
+    "node-llama-cpp": "3.22.4"
   }
 }

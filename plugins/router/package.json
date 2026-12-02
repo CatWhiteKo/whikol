@@ -16,6 +16,6 @@
     "@whikol/core": "workspace:*",
     "@whikol/sdk": "workspace:*",
     "cordis": "^4.0.0-rc.14",
-    "zod": "^3.24.1"
+    "zod": "^4.6.7"
   }
 }

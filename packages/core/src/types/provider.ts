@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { MessageSchema, type TokenUsage } from './message.js';
-import { ToolDefinitionSchema } from './tool.js';
+import { MessageSchema, TokenUsageSchema } from './message.js';
+import { ToolCallSchema, ToolDefinitionSchema, ToolResultSchema } from './tool.js';
 
 export const ModalitySchema = z.enum(['text', 'image', 'audio', 'video']);
 export type Modality = z.infer<typeof ModalitySchema>;
@@ -30,13 +30,16 @@ export const ChatRequestSchema = z.object({
 });
 export type ChatRequest = z.infer<typeof ChatRequestSchema>;
 
-export type ChatChunk =
-  | { type: 'text_delta'; text: string }
-  | { type: 'thinking_delta'; text: string }
-  | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
-  | { type: 'tool_result'; toolUseId: string; content: string; isError?: boolean }
-  | { type: 'usage'; usage: TokenUsage }
-  | { type: 'done'; stopReason?: string };
+// Provider 也可来自本机插件；类型与运行时协议共用定义，避免静态断言绕过工具和用量校验。
+export const ChatChunkSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('text_delta'), text: z.string() }),
+  z.object({ type: z.literal('thinking_delta'), text: z.string() }),
+  ToolCallSchema.extend({ type: z.literal('tool_use') }),
+  ToolResultSchema.extend({ type: z.literal('tool_result') }),
+  z.object({ type: z.literal('usage'), usage: TokenUsageSchema }),
+  z.object({ type: z.literal('done'), stopReason: z.string().optional() }),
+]);
+export type ChatChunk = z.infer<typeof ChatChunkSchema>;
 
 export interface HealthStatus {
   status: 'healthy' | 'unhealthy';

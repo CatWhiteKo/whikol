@@ -2,6 +2,7 @@ import { Paperclip, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { attachmentAccept, AttachmentError, readAttachment, type DraftAttachment } from '../../lib/attachments.js';
+import { ImagePreview } from '../common/ImagePreview.js';
 export type { DraftAttachment } from '../../lib/attachments.js';
 
 interface PickerProps {
@@ -37,7 +38,7 @@ export function AttachmentPicker({ items, onChange, disabled, onBusyChange }: Pi
       onBusyChange?.(false);
     }
   }
-  return <div className={`rounded-lg px-2 py-1 text-xs ${over ? 'bg-[var(--accent)]/15' : ''}`}
+  return <div className={`rounded-lg px-2 py-1 text-xs ${over ? 'bg-[var(--accent-fill)]/15' : ''}`}
     onDragOver={(event) => { event.preventDefault(); setOver(!disabled && !busy); }}
     onDragLeave={() => setOver(false)}
     onDrop={(event) => { event.preventDefault(); setOver(false); void add(Array.from(event.dataTransfer.files)); }}>
@@ -52,7 +53,7 @@ export function AttachmentPicker({ items, onChange, disabled, onBusyChange }: Pi
     {items.map(({ id, name, part }) => <div key={id} className="mt-1 flex items-start gap-2">
       <details className="min-w-0 flex-1">
         <summary className="cursor-pointer break-all" aria-label={t('preview', { name })}>{name}</summary>
-        {part.type === 'image' ? <img alt={name} className="my-1 max-h-32 max-w-full rounded"
+        {part.type === 'image' ? <ImagePreview alt={name} className="my-1 max-h-32 max-w-full rounded"
           src={`data:${part.source.mediaType};base64,${part.source.data}`}/>
           : <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words">{part.text.slice(name.length + 2)}</pre>}
       </details>

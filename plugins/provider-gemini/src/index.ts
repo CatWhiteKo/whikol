@@ -1,6 +1,10 @@
-import { GoogleGenAI, type Content, type FunctionDeclaration, type Part } from '@google/genai';
+import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
+import type { GoogleGenAI, Content, FunctionDeclaration, Part } from '@google/genai';
 import type { ChatChunk, ChatRequest, Message, ProviderCapabilities } from '@whikol/core';
 import { BaseProvider, type Context } from '@whikol/sdk';
+
+const require = createRequire(import.meta.url);
 
 export interface GeminiPluginConfig {
   apiKey: string;
@@ -25,7 +29,10 @@ export class GeminiProvider extends BaseProvider {
 
   constructor(config: GeminiPluginConfig, client?: GoogleGenAI) {
     super();
-    this.client = client ?? new GoogleGenAI({ apiKey: config.apiKey });
+    // Gemini 的 SDK 及其认证依赖较重，只在 Provider 启用时同步加载。
+    this.client = client ?? new (require('@google/genai') as typeof import('@google/genai')).GoogleGenAI({
+      apiKey: config.apiKey,
+    });
     this.defaultModel = config.defaultModel ?? this.models[1];
   }
 
@@ -34,6 +41,8 @@ export class GeminiProvider extends BaseProvider {
     if (request.systemPrompt) systemParts.push(request.systemPrompt);
 
     const contents: Content[] = [];
+    // Gemini 的函数结果同时需要调用标识与函数名；从本轮会话历史恢复映射。
+    const names = new Map<string, string>();
     for (const msg of request.messages) {
       if (msg.role === 'system') {
         for (const p of msg.content) {
@@ -41,7 +50,7 @@ export class GeminiProvider extends BaseProvider {
         }
         continue;
       }
-      contents.push(this.toGeminiContent(msg));
+      contents.push(this.toGeminiContent(msg, names));
     }
 
     const functionDeclarations: FunctionDeclaration[] | undefined = request.tools?.map((t) => ({
@@ -71,7 +80,7 @@ export class GeminiProvider extends BaseProvider {
         for (const fc of chunk.functionCalls) {
           yield {
             type: 'tool_use',
-            id: fc.id ?? `${fc.name ?? 'tool'}-${Date.now()}`,
+            id: fc.id || randomUUID(),
             name: fc.name ?? '',
             input: (fc.args as Record<string, unknown>) ?? {},
           };
@@ -95,7 +104,7 @@ export class GeminiProvider extends BaseProvider {
     }
   }
 
-  private toGeminiContent(msg: Message): Content {
+  private toGeminiContent(msg: Message, names: Map<string, string>): Content {
     const role = msg.role === 'assistant' ? 'model' : 'user';
     const parts: Part[] = msg.content.map((p) => {
       switch (p.type) {
@@ -107,15 +116,19 @@ export class GeminiProvider extends BaseProvider {
           }
           return { fileData: { fileUri: p.source.url, mimeType: 'image/png' } };
         case 'tool_use':
+          names.set(p.id, p.name);
           return { functionCall: { id: p.id, name: p.name, args: p.input } };
-        case 'tool_result':
+        case 'tool_result': {
+          const name = names.get(p.toolUseId);
+          if (!name) throw new Error('Gemini 工具结果缺少对应的函数调用：' + p.toolUseId);
           return {
             functionResponse: {
               id: p.toolUseId,
-              name: p.toolUseId,
-              response: { result: p.content },
+              name,
+              response: p.isError ? { error: p.content } : { result: p.content },
             },
           };
+        }
         case 'thinking':
           return { text: p.text };
       }

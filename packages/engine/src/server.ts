@@ -1,23 +1,36 @@
 import { serve, type ServerType } from '@hono/node-server';
 import { orchestrationRoutes } from './orchestrations.js';
-import { pluginRoutes } from './plugins.js';
+import { marketplaceRoutes } from './marketplace.js';
+import { pluginRoutes, providerConfigRoutes } from './plugins.js';
 import { agentRoutes, conversationTools } from './agents.js';
 import { z } from 'zod';
+import { ConversationRestoreConflict, MessageProtocolConflict } from '@whikol/sdk';
+import { ConversationBusy } from './conversation-activity.js';
+import { MemoryRestoreConflict } from '@whikol/plugin-memory-vector';
+import { ConversationUndo, ConversationUndoUnavailable } from './conversation-undo.js';
+import { PreferencesSchema, type PreferenceVersions } from '@whikol/core';
 import { resolveChat } from './resolve-chat.js';
 import { runChat } from './chat.js';
 import { memoryRoutes } from './memories.js';
 import { a2aRoutes } from './a2a.js';
 import { cors } from 'hono/cors';
+import { bodyLimit } from 'hono/body-limit';
 import { Hono } from 'hono';
 
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { WhikolKernel } from './kernel.js';
+import type { ToolPermissions } from './tool-permissions.js';
+import type { CrashReports } from './crash-reports.js';
 
 export interface EngineServerOptions {
+  crashReports?: CrashReports;
+  exportLogs?: () => string;
   host?: string;
   port?: number;
   allowedTools?: readonly string[];
+  permissions?: ToolPermissions;
+  permissionToken?: string;
 }
 
 export interface EngineServer {
@@ -31,8 +44,18 @@ export async function startEngineServer(
   options: EngineServerOptions = {},
 ): Promise<EngineServer> {
   const host = options.host ?? '127.0.0.1';
+  // Host/Origin 校验不等于传输鉴权；禁止集成调用方把拥有本机权限的接口暴露到外部网卡。
+  if (host !== '127.0.0.1') throw new Error('引擎只允许监听 127.0.0.1');
   const port = options.port ?? 19831;
   const app = new Hono();
+  app.onError(() => {
+    // Provider 异常可能携带响应正文和认证头，禁止走 Hono 默认 console.error(err)。
+    kernel.logger.error('engine http request failed');
+    return new Response(JSON.stringify({ error: '引擎处理请求失败，请重试或查看本机日志' }), {
+      status: 500, headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+    });
+  });
+  const conversationUndo = new ConversationUndo();
 
   const allowlist = [...(options.allowedTools ?? [])];
   const origins = new Set([
@@ -53,8 +76,28 @@ export async function startEngineServer(
   });
   app.use('*', cors({ origin: (origin) => (origins.has(origin) ? origin : undefined) }));
   app.route('/orchestrations', orchestrationRoutes(kernel, allowlist));
+  app.route('/marketplace', marketplaceRoutes(fetch, kernel.ctx.marketplacePlugins));
   app.route('/plugins', pluginRoutes(kernel.ctx));
+  app.route('/providers', providerConfigRoutes(kernel.ctx));
   app.route('/agents', agentRoutes(kernel));
+  const preferenceValues = (versions: PreferenceVersions) => Object.fromEntries(
+    Object.entries(versions).map(([key, record]) => [key, record.value]),
+  );
+  app.get('/preferences', c => {
+    const storage = kernel.ctx.storage;
+    if (!storage?.getPreferences) return c.json({ error: '偏好存储不可用' }, 503);
+    return c.json({ preferences: preferenceValues(storage.getPreferences()) });
+  });
+  app.patch('/preferences', async c => {
+    const storage = kernel.ctx.storage;
+    if (!storage?.patchPreferences || !storage.getPreferences) return c.json({ error: '偏好存储不可用' }, 503);
+    const patch = PreferencesSchema.safeParse(await c.req.json().catch(() => undefined));
+    if (!patch.success || !Object.keys(patch.data).length) return c.json({ error: '请提供有效的主题或语言' }, 400);
+    storage.patchPreferences(patch.data);
+    return c.json({ preferences: preferenceValues(storage.getPreferences()) });
+  });
+  if (options.permissions) app.route('/permissions', options.permissions.routes(options.permissionToken));
+  if (options.crashReports) app.route('/diagnostics/crash', options.crashReports.routes(options.permissionToken));
   app.route('/memories', memoryRoutes(kernel));
   app.route('/', a2aRoutes(kernel, allowlist));
   let syncing = false;
@@ -68,6 +111,9 @@ export async function startEngineServer(
     syncing = true;
     try {
       return c.json(await service.sync());
+    } catch (error) {
+      if (error instanceof ConversationBusy || error instanceof MessageProtocolConflict) return c.json({ error: error.message }, 409);
+      throw error;
     } finally {
       syncing = false;
     }
@@ -113,6 +159,21 @@ export async function startEngineServer(
   });
 
   app.get('/router/stats', (c) => c.json(kernel.ctx.router.stats()));
+  app.get('/diagnostics/performance', (c) => c.json(kernel.performance.snapshot()));
+  app.get('/diagnostics/logs', c => {
+    if (!options.exportLogs) return c.json({ error: '引擎未启用文件日志' }, 404);
+    return c.body(options.exportLogs(), 200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' });
+  });
+  app.post('/diagnostics/frontend-events', bodyLimit({
+    maxSize: 1024, onError: c => c.json({ error: '前端事件请求格式无效' }, 400),
+  }), async c => {
+    const parsed = z.object({ kind: z.enum(['runtime-error', 'unhandled-rejection']) }).strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: '前端事件请求格式无效' }, 400);
+    // 前端异常正文可能包含用户输入或密钥；服务端只接受固定分类，不接收任何原始诊断字段。
+    kernel.logger.error(parsed.data.kind === 'runtime-error' ? 'frontend runtime error' : 'frontend unhandled rejection');
+    return c.body(null, 202);
+  });
 
   app.get('/providers', (c) => {
     return c.json({
@@ -124,7 +185,7 @@ export async function startEngineServer(
     const storage = kernel.ctx.storage;
     if (!storage) return c.json({ error: 'Storage service unavailable' }, 503);
     const includeArchived = c.req.query('includeArchived') === 'true';
-    const conversations = await storage.listConversations({ includeArchived });
+    const conversations = await storage.listConversations({ includeArchived, query: c.req.query('q') });
     return c.json({ conversations });
   });
 
@@ -176,10 +237,45 @@ export async function startEngineServer(
   app.delete('/conversations/:id', async (c) => {
     const storage = kernel.ctx.storage;
     if (!storage) return c.json({ error: 'Storage service unavailable' }, 503);
-    const deleted = await storage.deleteConversation(c.req.param('id'));
-    kernel.ctx.memoryVector?.clearConversation(c.req.param('id'));
-    if (!deleted) return c.json({ error: 'Conversation not found' }, 404);
-    return c.json({ deleted: true });
+    let undoToken;
+    try { undoToken = await conversationUndo.remove(storage, kernel.ctx.memoryVector, c.req.param('id'), kernel); }
+    catch (error) {
+      if (error instanceof ConversationBusy) return c.json({ error: error.message }, 409);
+      throw error;
+    }
+    if (!undoToken) return c.json({ error: 'Conversation not found' }, 404);
+    return c.json({ deleted: true, undoToken });
+  });
+
+  app.delete('/conversations/:id/messages/:messageId', async (c) => {
+    const storage = kernel.ctx.storage;
+    if (!storage) return c.json({ error: 'Storage service unavailable' }, 503);
+    try {
+      const messages = await conversationUndo.removeMessage(storage, kernel.ctx.memoryVector, c.req.param('id'), c.req.param('messageId'), kernel);
+      if (!messages) return c.json({ error: 'Message not found' }, 404);
+      return c.json({ deleted: true, messages });
+    } catch (error) {
+      if (error instanceof ConversationBusy || error instanceof MessageProtocolConflict) return c.json({ error: error.message }, 409);
+      throw error;
+    }
+  });
+
+  app.post('/conversations/undo', async (c) => {
+    const storage = kernel.ctx.storage;
+    if (!storage) return c.json({ error: 'Storage service unavailable' }, 503);
+    const input = z.object({ token: z.string().uuid() }).strict().safeParse(await c.req.json().catch(() => null));
+    if (!input.success) return c.json({ error: '无效撤销令牌' }, 400);
+    try {
+      const conversation = await conversationUndo.restore(storage, kernel.ctx.memoryVector, input.data.token, kernel);
+      return c.json({ conversation });
+    } catch (error) {
+      if (error instanceof ConversationUndoUnavailable) return c.json({ error: '撤销已失效' }, 404);
+      if (error instanceof ConversationBusy) return c.json({ error: error.message }, 409);
+      if (error instanceof ConversationRestoreConflict || error instanceof MemoryRestoreConflict) {
+        return c.json({ error: '恢复与当前数据冲突，未覆盖任何记录' }, 409);
+      }
+      throw error;
+    }
   });
 
   app.get('/conversations/:id/messages', async (c) => {
@@ -196,8 +292,13 @@ export async function startEngineServer(
     const selected = await resolveChat(kernel, body ?? {}, allowlist);
     if (!selected.ok) return c.json({ error: selected.error }, selected.status);
     const { session, provider, route } = selected;
-    const result = await runChat(kernel, session, provider, allowlist);
-    return c.json({ ...result, route });
+    try {
+      const result = await runChat(kernel, session, provider, allowlist);
+      return c.json({ ...result, route });
+    } catch (error) {
+      if (error instanceof ConversationBusy) return c.json({ error: error.message }, 409);
+      throw error;
+    }
   });
 
   const server: ServerType = await new Promise((resolve) => {
@@ -226,6 +327,7 @@ export async function startEngineServer(
           providerId?: string;
           strategy?: unknown;
           regenerateFrom?: string;
+          editFrom?: unknown;
           agentId?: string;
           conversationId?: string;
           request?: unknown;
@@ -271,10 +373,13 @@ export async function startEngineServer(
     app,
     port: boundPort,
     async close() {
-      await new Promise<void>((resolve) => wss.close(() => resolve()));
-      await new Promise<void>((resolve, reject) =>
+      // 停止接入新连接，再释放仍打开的聊天连接；否则 wss.close 会一直等待客户端。
+      const wsClosed = new Promise<void>((resolve) => wss.close(() => resolve()));
+      const httpClosed = new Promise<void>((resolve, reject) =>
         server.close((err) => (err ? reject(err) : resolve())),
       );
+      for (const socket of wss.clients) socket.terminate();
+      await Promise.all([wsClosed, httpClosed]);
     },
   };
 }

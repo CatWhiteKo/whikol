@@ -1,5 +1,9 @@
 # CONSTRAINTS — 预算、时间、团队规模、许可证限制
 
+## 系统兼容边界
+
+桌面最低要求为 Windows 10+、macOS 13.5+、Ubuntu 22.04+。macOS 保留官方 Node 24 独立引擎及完整功能，不继续支持 13.5 以下系统。
+
 ## 时间约束
 
 ### 总体时间线
@@ -107,6 +111,9 @@
 | Apache 2.0 | ✅ 允许 |
 | BSD-2-Clause / BSD-3-Clause | ✅ 允许 |
 | ISC | ✅ 允许 |
+| 0BSD | ✅ npm依赖允许（2026-12-01用户批准，tslib逐项依据见LICENSE-REVIEW.md；不扩Cargo白名单） |
+| BlueOak-1.0.0 / Python-2.0 / CC-BY-4.0 | npm允许，2026-12-01用户批准 |
+| Unicode-3.0 / Zlib / Apache-2.0 WITH LLVM-exception / CDLA-Permissive-2.0 | Cargo允许，2026-12-01用户批准；依据见LICENSE-REVIEW.md |
 | MPL-2.0 | ⚠️ 允许，但需注意文件级 copyleft |
 | CC0 / Unlicense | ✅ 允许 |
 
@@ -138,14 +145,13 @@ cargo deny --locked check advisories licenses
 
 | 约束 | 说明 |
 |------|------|
-| **Node.js 22+ LTS** | 引擎最低版本要求 |
+| **Node.js 22.16.0+** | 引擎最低版本；开发与构建使用 24.x |
 | **Rust stable** | Tauri 编译要求 |
 | **WebView2 (Windows)** | Windows 10+ 自带或自动安装 |
-| **WebKitGTK (Linux)** | 用户需自行安装（安装脚本提供） |
-| **内存占用** | 目标 < 300MB RSS（引擎 + UI） |
-| **安装包体积** | 目标 < 30MB（不含内置模型运行时） |
-| **启动时间** | 目标 < 3 秒（冷启动） |
+| **WebKitGTK (Linux)** | `scripts/install-linux-deps.sh` 按 `deb` 或 `appimage` 检查、安装运行库。Ubuntu 22.04 amd64 容器已验证安装及两种格式的依赖检查。桌面启动与托盘待验。 |
 | **最小屏幕** | 1280 × 720 |
+
+2026-12-01 用户取消全部性能指标的强制要求。启动耗时、首 token 延迟、内存、安装包体积、吞吐及并发加速比例等均不设验收门槛，不要求专项测量或优化。安全、资源保护和故障处理限制继续有效。
 
 ---
 

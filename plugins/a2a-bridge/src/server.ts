@@ -21,6 +21,12 @@ export const A2AServerConfigSchema = z
   .object({
     // 远端任务以该本地角色执行，模型与提示词均来自角色而非请求方。
     agentId: z.string().min(1),
+    // 代理可能重写 Host，只有管理员显式配置的公开地址可以写入发现卡片。
+    publicEndpoint: z.string().url().refine(value => {
+      if (!URL.canParse(value)) return false;
+      const url = new URL(value);
+      return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash;
+    }, '公开 RPC 地址须为不含凭据、查询参数和片段的 HTTP(S) URL').optional(),
     // 默认不向远端任务开放任何工具，引擎会再与自身白名单取交集。
     allowedTools: z.array(z.string().min(1)).default([]),
     name: z.string().min(1),
@@ -75,7 +81,7 @@ export class A2AService extends Service {
       protocolVersion: A2A_PROTOCOL_VERSION,
       name: this.config.name,
       description: this.config.description,
-      url: endpoint,
+      url: this.config.publicEndpoint ?? endpoint,
       version: this.config.version,
       preferredTransport: 'JSONRPC',
       capabilities: { streaming: false, pushNotifications: false, stateTransitionHistory: false },

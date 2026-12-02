@@ -1,11 +1,14 @@
 use super::{spawn_engine, stop_engine, EngineState};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 const FEED: &str = "https://github.com/CatWhiteKo/whikol-agent/releases/latest/download/latest.json";
 static INSTALLING: AtomicBool = AtomicBool::new(false);
+#[path = "update_delta.rs"]
+mod delta;
 
 #[derive(Serialize)]
 pub(crate) struct Release {
@@ -24,11 +27,14 @@ async fn check(app: &AppHandle) -> Result<Option<Update>, String> {
     let handle = app.clone();
     let updater = app.updater_builder()
         .pubkey(public_key)
+        .timeout(Duration::from_secs(120))
         .endpoints(vec![FEED.parse().map_err(|_| "更新源地址无效")?])
         .map_err(|error| error.to_string())?
         .on_before_exit(move || {
             // Windows 安装器直接结束进程，因此需要在交给安装器前单独停止本应用的引擎。
-            stop_engine(&handle.state::<EngineState>());
+            if let Err(error) = stop_engine(&handle.state::<EngineState>()) {
+                eprintln!("安装前未能回收引擎：{error}");
+            }
         })
         .build()
         .map_err(|error| error.to_string())?;
@@ -60,7 +66,18 @@ pub(crate) async fn updater_install(app: AppHandle, version: String) -> Result<(
         return Err("可用版本已变化，请重新检查并确认。".into());
     }
     // download 在返回字节前验证签名，下载或验签失败时引擎仍继续服务。
-    let bytes = update.download(|_, _| {}, || {}).await.map_err(|error| error.to_string())?;
+    let cached = app.path().app_cache_dir().ok().map(|dir| dir.join("updater-base.bin"));
+    let candidate = match &cached {
+        Some(path) => delta::download(&update, path).await,
+        None => None,
+    };
+    let bytes = match candidate {
+        Some(bytes) => bytes,
+        None => delta::download_full(&update).await?,
+    };
+    if let Some(path) = cached {
+        if delta::cache(&path, &bytes).is_err() { eprintln!("无法缓存下次差分更新的基准安装包"); }
+    }
     let state = app.state::<EngineState>();
     let had_child = state.child.lock().map_err(|_| "无法读取引擎状态")?.is_some();
     if let Err(error) = update.install(bytes) {
@@ -72,6 +89,6 @@ pub(crate) async fn updater_install(app: AppHandle, version: String) -> Result<(
         }
         return Err(error.to_string());
     }
-    stop_engine(&state);
+    stop_engine(&state)?;
     app.restart()
 }

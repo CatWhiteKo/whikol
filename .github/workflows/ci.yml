@@ -1,0 +1,65 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  workspace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # 普通 PR 也校验发行元数据与真实版本计划，避免仅在正式打包时才发现漂移。
+      - run: pnpm version:check
+      - run: pnpm test:versions
+      - run: pnpm test:hooks
+      - run: pnpm exec tsc --project tsconfig.json
+      - run: pnpm typecheck:scripts
+      - run: pnpm lint:scripts
+      - run: pnpm turbo build typecheck lint test
+      - run: pnpm exec tsx scripts/check-marketplace.ts
+
+  browser:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm turbo build --filter=@whikol/engine...
+      - run: pnpm e2e
+
+  native-diagnostics:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      # 原生信号钩子按目标编译，三个 runner 分别验证各平台分支。
+      - working-directory: apps/desktop/src-tauri
+        run: cargo check --locked
+      - working-directory: apps/desktop/src-tauri
+        run: cargo test --locked --lib webview_crash::tests::native_report_respects_consent_and_revocation -- --exact

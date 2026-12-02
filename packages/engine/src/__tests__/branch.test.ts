@@ -17,6 +17,7 @@ it('从原始提问新建分支、关联原回复，并按最终用量计费', a
       yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 2 } };
       yield { type: 'text_delta', text: request.model ?? '' };
       yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 5 } };
+      yield { type: 'done' };
     },
   });
   const server = await startEngineServer(kernel, { port: 0 });

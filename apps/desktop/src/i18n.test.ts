@@ -20,6 +20,7 @@ it('手动偏好可持久化，选择跟随系统后按语言优先级切换并�
     navigator: { languages: ['fr', 'zh-Hans'] },
   });
   vi.stubGlobal('window', windowStub);
+  vi.stubGlobal('localStorage', windowStub.localStorage);
   vi.stubGlobal('document', { documentElement: { lang: '' } });
   const cleanup = watchLanguage();
   try {

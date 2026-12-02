@@ -1,24 +1,56 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* 光标只表示当前助手仍在生成；减少动画时保持可见，不能靠闪烁传达唯一状态。 */
+.whikol-stream-cursor {
+  display: inline-block;
+  width: 0.125rem;
+  height: 1em;
+  margin-inline-start: 0.25rem;
+  vertical-align: text-bottom;
+  background: currentColor;
+  animation: whikol-cursor-blink 1s step-end infinite;
+}
+@keyframes whikol-cursor-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .whikol-stream-cursor { animation: none; }
+}
+
+/* 系统减少动画偏好必须覆盖原生平滑滚动和组件过渡，避免流式更新反复移动视野。 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --bg-primary: #0f0f0f;
   --bg-secondary: #1a1a1a;
   --bg-tertiary: #262626;
   --text-primary: #f5f5f5;
   --text-secondary: #a3a3a3;
-  --accent: #6366f1;
-  --accent-hover: #818cf8;
+  --accent: #a5b4fc;
+  --accent-hover: #c7d2fe;
+  --accent-fill: #4f46e5;
+  --accent-fill-hover: #4338ca;
   --border: #333333;
 }
 
 :root[data-theme="light"] {
+  color-scheme: light;
   --bg-primary: #ffffff;
   --bg-secondary: #f9fafb;
   --bg-tertiary: #f3f4f6;
   --text-primary: #111827;
   --text-secondary: #6b7280;
   --accent: #4f46e5;
-  --accent-hover: #6366f1;
+  --accent-hover: #4338ca;
+  --accent-fill: #4f46e5;
+  --accent-fill-hover: #4338ca;
   --border: #e5e7eb;
 }
 
@@ -31,3 +63,51 @@ body,
   color: var(--text-primary);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
+
+/* 文本/焦点强调色与白字按钮填色分开，避免深浅主题在同一色值上互相牺牲对比度。 */
+/* 控件即使局部去掉原生 outline，也必须保留统一的键盘焦点边界。 */
+:is(button, input, textarea, select, a[href], [tabindex]):focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 2px;
+}
+
+/* 用户气泡的填色与浅色主题强调色相同，外置焦点边界须用白色；body 中的确认层不继承此范围。 */
+[data-whikol-user-bubble] :is(button, input, textarea, select, a[href], [tabindex]):focus-visible {
+  outline-color: #ffffff !important;
+}
+
+/* Tailwind 的基础重置会移除标题层级与列表标记；排版只作用于消息 Markdown，不影响宿主表单与代码高亮。 */
+.whikol-markdown :where(h1, h2, h3, h4, h5, h6) {
+  margin-block: 1.25em 0.5em;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.whikol-markdown h1 { font-size: 1.75em; }
+.whikol-markdown h2 { font-size: 1.5em; }
+.whikol-markdown h3 { font-size: 1.25em; }
+.whikol-markdown h4 { font-size: 1.125em; }
+.whikol-markdown h5 { font-size: 1em; }
+.whikol-markdown h6 { font-size: 0.95em; }
+.whikol-markdown :where(p, ul, ol, blockquote, hr, .whikol-markdown-table) { margin-block: 0.75em; }
+.whikol-markdown :where(ul, ol) { padding-inline-start: 1.5em; }
+.whikol-markdown ul { list-style-type: disc; }
+.whikol-markdown ol { list-style-type: decimal; }
+.whikol-markdown ul ul { list-style-type: circle; }
+.whikol-markdown li + li { margin-block-start: 0.25em; }
+.whikol-markdown li > :where(ul, ol) { margin-block: 0.25em; }
+/* CommonMark 会把相邻的普通项与任务项放在同一列表，只隐藏任务项自己的标记。 */
+.whikol-markdown .task-list-item { list-style: none; }
+.whikol-markdown .task-list-item > input { margin-inline-start: -1.3em; margin-inline-end: 0.5em; vertical-align: middle; }
+.whikol-markdown blockquote {
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 0.5em 0.9em;
+  background: var(--bg-tertiary);
+}
+.whikol-markdown hr { border-color: var(--border); }
+.whikol-markdown > :first-child, .whikol-markdown blockquote > :first-child { margin-block-start: 0; }
+.whikol-markdown > :last-child, .whikol-markdown blockquote > :last-child { margin-block-end: 0; }
+.whikol-markdown-table { max-width: 100%; overflow-x: auto; }
+.whikol-markdown-table table { width: max-content; min-width: 100%; border-collapse: collapse; }
+.whikol-markdown-table :is(th, td) { border: 1px solid var(--border); padding: 0.5em 0.75em; }
+.whikol-markdown-table th { background: var(--bg-tertiary); font-weight: 600; }

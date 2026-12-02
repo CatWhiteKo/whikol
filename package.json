@@ -4,9 +4,41 @@
   "private": true,
   "license": "Apache-2.0",
   "packageManager": "pnpm@9.15.4",
+  "pnpm": {
+    "neverBuiltDependencies": [
+      "simple-git-hooks",
+      "node-llama-cpp"
+    ],
+    "ignoredOptionalDependencies": [
+      "@node-llama-cpp/linux-x64-cuda",
+      "@node-llama-cpp/linux-x64-cuda-ext",
+      "@node-llama-cpp/linux-x64-vulkan",
+      "@node-llama-cpp/win-x64-cuda",
+      "@node-llama-cpp/win-x64-cuda-ext",
+      "@node-llama-cpp/win-x64-vulkan"
+    ],
+    "overrides": {
+      "cross-spawn@>=7.0.0 <7.1.0": "7.1.2",
+      "@modelcontextprotocol/sdk>@hono/node-server": "^2.1.3",
+      "katex": "0.19.1"
+    }
+  },
   "type": "module",
   "scripts": {
-    "license-checker": "node scripts/license-checker.mjs",
+    "hooks:install": "tsx scripts/install-git-hooks.ts",
+    "test:hooks": "node --import tsx --test scripts/git-hooks.test.ts",
+    "changeset": "changeset",
+    "version:check": "tsx scripts/release-version.ts check",
+    "version:sync": "tsx scripts/release-version.ts sync",
+    "version:packages": "tsx scripts/release-version.ts version",
+    "test:versions": "node --import tsx --test scripts/release-version.test.ts",
+    "typecheck:scripts": "tsc --project tsconfig.scripts.json",
+    "lint:scripts": "eslint scripts .github/scripts",
+    "verify:cloud": "tsx scripts/verify-cloud-chat.ts",
+    "package:desktop": "tsx scripts/package-desktop.ts",
+    "e2e": "playwright test",
+    "prototype": "tsx scripts/start-prototype.ts",
+    "license-checker": "tsx scripts/license-checker.ts",
     "whikol": "node apps/cli/dist/bin.js",
     "build": "turbo run build",
     "dev": "turbo run dev",
@@ -16,17 +48,23 @@
     "format": "prettier --write \"**/*.{ts,tsx,md,json,yaml}\""
   },
   "devDependencies": {
+    "@changesets/cli": "2.31.1",
     "@eslint/js": "^9.18.0",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.11",
     "eslint": "^9.18.0",
     "js-yaml": "4.3.2",
+    "lint-staged": "17.6.3",
     "prettier": "^3.4.2",
+    "simple-git-hooks": "2.14.0",
     "spdx-license-ids": "3.0.24",
+    "tsx": "4.23.15",
     "turbo": "^2.3.3",
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.20.0",
-    "vitest": "^3.0.2"
+    "vitest": "^4.1.12"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.16.0"
   }
 }

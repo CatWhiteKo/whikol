@@ -4,7 +4,7 @@ const id = z.string().trim().min(1);
 const NodeSchema = z.object({
   id, type: z.enum(['input', 'agent', 'tool', 'condition', 'merge', 'output']),
   x: z.number().finite(), y: z.number().finite(), agentId: id.optional(), prompt: z.string().optional(),
-  toolName: id.optional(), arguments: z.record(z.unknown()).optional(), contains: z.string().min(1).optional(),
+  toolName: id.optional(), arguments: z.record(z.string(), z.unknown()).optional(), contains: z.string().min(1).optional(),
 });
 const EdgeSchema = z.object({ from: id, to: id, when: z.enum(['true', 'false']).optional() });
 const GraphSchema = z.object({ name: z.string().optional(), nodes: z.array(NodeSchema).min(1), edges: z.array(EdgeSchema) });

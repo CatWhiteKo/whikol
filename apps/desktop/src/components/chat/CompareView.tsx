@@ -58,7 +58,7 @@ export function CompareView({ models, theme, initialText, initialAttachments, on
       </fieldset>
       <textarea aria-label={t('prompt')} className="rounded border border-[var(--border)] bg-[var(--bg-secondary)] p-2" rows={2} placeholder={t('prompt')} value={draft} onChange={(e) => setDraft(e.target.value)} />
       <AttachmentPicker items={files} onChange={setFiles} disabled={generating} onBusyChange={setBusy} />
-      <button onClick={run} disabled={!canStart} className="self-start rounded bg-[var(--accent)] px-3 py-1.5 text-white disabled:opacity-40">{t('start')}</button>
+      <button onClick={run} disabled={!canStart} className="self-start rounded bg-[var(--accent-fill)] px-3 py-1.5 text-white disabled:opacity-40">{t('start')}</button>
       {error && <p role="alert">{error}</p>}
       {columns.length > 0 && <div className="min-h-0 overflow-x-auto"><div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(220px, 1fr))` }}>
         {columns.map((column, index) => (

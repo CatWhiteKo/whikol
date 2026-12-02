@@ -18,7 +18,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@google/genai": "^0.12.0",
+    "@google/genai": "^1.52.0",
     "@whikol/core": "workspace:*",
     "@whikol/sdk": "workspace:*",
     "cordis": "^4.0.0-rc.14"

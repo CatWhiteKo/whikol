@@ -5,7 +5,7 @@ import { ClaudeProvider } from '@whikol/plugin-provider-claude';
 import { OpenAIProvider } from '@whikol/plugin-provider-openai';
 import { DeepSeekProvider } from '@whikol/plugin-provider-deepseek';
 import { GeminiProvider } from '@whikol/plugin-provider-gemini';
-import { LocalProvider } from '@whikol/plugin-provider-local';
+import { demoProvider, discoverOllamaModels, LlamaCppProvider, LocalProvider, OllamaProvider } from '@whikol/plugin-provider-local';
 import { Service, type Context, type ProviderHandler } from '@whikol/sdk';
 import { z } from 'zod';
 import { Hono } from 'hono';
@@ -18,34 +18,70 @@ export interface CatalogItem {
   name: string;
   initial: State;
   local?: boolean;
+  setCredential?(key: string): void;
   create(config: Config): ProviderHandler;
 }
 
 const model = z.string().trim().min(1).max(256);
 const remoteConfig = z.object({ defaultModel: model.optional() }).strict();
 const localConfig = remoteConfig.extend({ models: z.array(model).min(1).max(128) }).strict();
-const stateSchema = z.object({ installed: z.boolean(), enabled: z.boolean(), config: z.record(z.unknown()) }).strict();
+const stateSchema = z.object({ installed: z.boolean(), enabled: z.boolean(), config: z.record(z.string(), z.unknown()) }).strict();
 
-export function providerCatalog(env: NodeJS.ProcessEnv): CatalogItem[] {
-  const remote = (id: string, name: string, variable: string, create: (key: string, config: Config) => ProviderHandler): CatalogItem => ({
+export async function startupProviderCatalog(env: NodeJS.ProcessEnv, warn: (message: string) => void) {
+  if (env.WHIKOL_LOCAL_MODELS?.trim()) return providerCatalog(env);
+  // 发现是可选启动步骤，本机没有运行 Ollama 时其他 Provider 仍可使用。
+  const models = await discoverOllamaModels(env.WHIKOL_LOCAL_BASE_URL).catch((error: Error) => {
+    warn('未发现 Ollama 模型：' + error.message);
+    return [];
+  });
+  return providerCatalog(env, models);
+}
+
+export function providerCatalog(env: NodeJS.ProcessEnv, discoveredModels: string[] = []): CatalogItem[] {
+  const remote = (id: string, name: string, variable: string, create: (key: string, config: Config) => ProviderHandler): CatalogItem => {
+    // 桌面密钥仅由当前 Provider 闭包持有，后续启动工具子进程不会继承它。
+    let key = env[variable];
+    return {
     id, name, initial: { installed: Boolean(env[variable]), enabled: Boolean(env[variable]), config: {} },
+    setCredential(value) { key = value; },
     create(config) {
-      const key = env[variable];
       if (!key) throw new Error('启动环境缺少 ' + variable);
       const provider = create(key, config);
       if (config.defaultModel && !provider.models.includes(config.defaultModel)) throw new Error('默认模型未列入此 Provider');
       return provider;
     },
-  });
-  const models = env.WHIKOL_LOCAL_MODELS?.split(',').map(item => item.trim()).filter(Boolean) ?? [];
+    };
+  };
+  const models = env.WHIKOL_LOCAL_MODELS?.split(',').map(item => item.trim()).filter(Boolean) ?? discoveredModels;
   return [
+    ...(env.WHIKOL_GGUF_MODEL_PATH ? [{
+      id: 'llama-cpp', name: 'Local GGUF / llama.cpp',
+      initial: { installed: true, enabled: true, config: {} },
+      create(config: Config) {
+        const provider = new LlamaCppProvider(env.WHIKOL_GGUF_MODEL_PATH!);
+        if (config.defaultModel && !provider.models.includes(config.defaultModel)) throw new Error('未配置指定的 GGUF 模型');
+        return provider;
+      },
+    }] : []),
+    // 只有显式启动原型时才向 Cordis 注册内置演示，否则已有数据库状态也无法启用它。
+    ...(env.WHIKOL_DEMO_MODE === '1' ? [{
+      id: demoProvider.id, name: demoProvider.name,
+      initial: { installed: true, enabled: true, config: {} },
+      create(config: Config) {
+        if (config.defaultModel && !demoProvider.models.includes(config.defaultModel)) throw new Error('未知的演示模型');
+        return demoProvider;
+      },
+    }] : []),
     remote('claude', 'Anthropic Claude', 'ANTHROPIC_API_KEY', (apiKey, config) => new ClaudeProvider({ ...config, apiKey })),
     remote('deepseek', 'DeepSeek', 'DEEPSEEK_API_KEY', (apiKey, config) => new DeepSeekProvider({ ...config, apiKey })),
     remote('openai', 'OpenAI', 'OPENAI_API_KEY', (apiKey, config) => new OpenAIProvider({ ...config, apiKey })),
     remote('gemini', 'Google Gemini', 'GEMINI_API_KEY', (apiKey, config) => new GeminiProvider({ ...config, apiKey })),
     { id: 'local', name: 'Local / Ollama', local: true,
       initial: { installed: Boolean(models.length), enabled: Boolean(models.length), config: { models } },
-      create(config) { return new LocalProvider({ ...config, baseURL: env.WHIKOL_LOCAL_BASE_URL }); } },
+      create(config) {
+        if (discoveredModels.length) return new OllamaProvider(config.models ?? models, env.WHIKOL_LOCAL_BASE_URL, config.defaultModel);
+        return new LocalProvider({ ...config, baseURL: env.WHIKOL_LOCAL_BASE_URL });
+      } },
   ];
 }
 
@@ -85,6 +121,19 @@ export class PluginManager extends Service {
 
   list() {
     return Array.from(this.items.values(), item => this.describe(item));
+  }
+
+  applyCredential(id: string, key: string | null) {
+    const item = this.items.get(id);
+    if (!item?.setCredential) throw new Error('不支持此凭据类型');
+    const state = this.states.get(id)!;
+    if (key === null) {
+      if (state.enabled) this.change(id, 'disable');
+      item.setCredential('');
+      return;
+    }
+    item.setCredential(key);
+    this.change(id, !state.installed ? 'install' : state.enabled ? 'reload' : 'enable');
   }
 
   private describe(item: CatalogItem) {
@@ -160,6 +209,31 @@ declare module 'cordis' {
   interface Context { pluginManager?: PluginManager }
 }
 
+export function providerConfigRoutes(ctx: Context) {
+  const app = new Hono();
+  app.put('/', async c => {
+    const manager = ctx.pluginManager;
+    if (!manager) return c.json({ error: '插件管理服务不可用' }, 503);
+    const parsed = z.object({
+      id: z.string().trim().min(1),
+      config: z.object({ defaultModel: z.string().optional(), models: z.array(z.string()).optional() }).strict(),
+    }).strict().safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'Provider 配置请求格式无效' }, 400);
+    try {
+      // Provider 配置与插件配置必须共用持久化和回滚路径，不能绕过目录校验或改变启停状态。
+      return c.json({ plugin: manager.change(parsed.data.id, 'reload', parsed.data.config) });
+    } catch (error) {
+      if (error instanceof OperationError) {
+        // 初始化错误可能来自厂商 SDK，不能把异常正文中的认证信息回传给客户端。
+        return c.json({ error: error.status === 422 ? 'Provider 初始化失败' : error.message }, error.status);
+      }
+      // 未知错误交给引擎统一固定日志及通用500处理，不暴露数据库或SDK异常文本。
+      throw error;
+    }
+  });
+  return app;
+}
+
 export function pluginRoutes(ctx: Context) {
   const app = new Hono();
   app.get('/', c => c.json({ plugins: ctx.pluginManager?.list() ?? [] }));
@@ -177,7 +251,7 @@ export function pluginRoutes(ctx: Context) {
       catch { return c.json({ error: '需要有效的 JSON 对象' }, 400); }
     }
     const parsed = (action === 'install' || action === 'reload'
-      ? z.object({ config: z.record(z.unknown()).optional() }).strict() : z.object({}).strict()).safeParse(body);
+      ? z.object({ config: z.record(z.string(), z.unknown()).optional() }).strict() : z.object({}).strict()).safeParse(body);
     if (!parsed.success) return c.json({ error: '插件请求格式无效' }, 400);
     try {
       const plugin = manager.change(c.req.param('id')!, action as Action, 'config' in parsed.data ? parsed.data.config : undefined);

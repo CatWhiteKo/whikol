@@ -8,7 +8,11 @@ export interface ChatSession {
   providerId: string;
   modelId: string;
   request: ChatRequest;
+  /** 公共请求不能指定此字段；完整前缀只来自引擎内部或服务端分支快照。 */
+  historyMode?: 'ordinary' | 'trusted-prefix';
   regenerateFrom?: string;
+  editFrom?: string;
+  expectConversation?: boolean;
   branchTitle?: string;
   agentId?: string;
 }

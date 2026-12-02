@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { filesystemPlugin } from '@whikol/plugin-tool-filesystem';
-import { mcpBridgePlugin } from '@whikol/plugin-mcp-bridge';
 import {
   A2AClientConfigSchema,
   A2AServerConfigSchema,
@@ -16,8 +15,9 @@ const serverFields = {
   enabled: z.boolean().optional(),
   allowedTools: z.array(z.string().min(1)),
 };
-const configSchema = z
+export const toolsConfigSchema = z
   .object({
+    marketplace: z.object({ allowedTools: z.array(z.string().regex(/^community_[a-z0-9]+(?:_[a-z0-9]+)*$/)) }).strict().optional(),
     filesystem: z
       .object({
         root: z.string().min(1),
@@ -41,6 +41,14 @@ const configSchema = z
             .strict(),
         ]),
       )
+      .superRefine((servers, ctx) => {
+        // 停用只控制连接，不应隐藏配置中的身份冲突，否则重新启用时才会暴露歧义。
+        const ids = new Set<string>();
+        for (const [index, server] of servers.entries()) {
+          if (ids.has(server.id)) ctx.addIssue({ code: 'custom', path: [index, 'id'], message: 'MCP 服务 ID 重复' });
+          ids.add(server.id);
+        }
+      })
       .optional(),
     // 两个方向均需显式声明才启用；服务端工具权限另受 a2a.server.allowedTools 约束。
     a2a: z
@@ -56,13 +64,16 @@ const configSchema = z
 export async function configureTools(kernel: WhikolKernel, filename?: string): Promise<string[]> {
   // 配置仅从引擎启动时指定的本机文件读取，避免聊天请求自行扩大权限。
   if (!filename) return [];
-  const config = configSchema.parse(JSON.parse(await readFile(filename, 'utf8')));
+  const config = toolsConfigSchema.parse(JSON.parse(await readFile(filename, 'utf8')));
   const allowed = new Set<string>(config.filesystem?.allowedTools);
+  for (const name of config.marketplace?.allowedTools ?? []) allowed.add(name);
   if (config.filesystem) {
     await kernel.loadPlugin('tool-filesystem', filesystemPlugin, config.filesystem).await();
   }
   const servers = config.servers?.filter((server) => server.enabled !== false) ?? [];
   if (servers.length) {
+    // 未配置启用的 MCP 服务时不加载协议客户端及其传输依赖。
+    const { mcpBridgePlugin } = await import('@whikol/plugin-mcp-bridge');
     await kernel.loadPlugin('mcp-bridge', mcpBridgePlugin, { servers }).await();
     for (const server of servers) for (const name of server.allowedTools) allowed.add(name);
   }

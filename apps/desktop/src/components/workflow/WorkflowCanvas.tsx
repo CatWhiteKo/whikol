@@ -1,14 +1,26 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DndContext, KeyboardSensor, PointerSensor, useDraggable, useSensor, useSensors } from '@dnd-kit/core';
+import { CSS } from '@dnd-kit/utilities';
 import { type Agent } from '../../lib/engine-client.js';
 import { nodeTypes, parseFlow, preset, type Edge, type Flow, type FlowNode, type NodeType } from '../../lib/workflows.js';
 
-const storageKey = 'whikol.workflow.templates';
+import { readSaved, storageKey } from '../../lib/workflow-templates.js';
 const field = 'rounded border border-[var(--border)] bg-[var(--bg-primary)] px-2 py-1';
-function readSaved(): [string, Flow][] {
-  const raw: unknown = JSON.parse(localStorage.getItem(storageKey) || '[]');
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((row): row is [string, Flow] => Array.isArray(row) && typeof row[0] === 'string' && Boolean(parseFlow(row[1])));
+
+function CanvasNode({ item, selected, choose, label, dragRole }: {
+  item: FlowNode; selected: boolean; choose: () => void; label: string; dragRole: string;
+}) {
+  const { attributes, listeners, setNodeRef, transform } = useDraggable({ id: item.id });
+  // 预览与提交共用非负坐标边界，不能让键盘或指针把节点移到不可访问的画布外。
+  const bounded = transform && { ...transform, x: Math.max(-item.x, transform.x), y: Math.max(-item.y, transform.y) };
+  return <button type="button" ref={setNodeRef} {...attributes} {...listeners} aria-roledescription={dragRole}
+    aria-pressed={selected} data-workflow-node={item.id}
+    className="absolute touch-none select-none overflow-hidden rounded-lg border bg-[var(--bg-primary)] px-2 py-1 text-left"
+    style={{ left: item.x, top: item.y, width: 118, height: 46, transform: CSS.Translate.toString(bounded),
+      borderColor: selected ? 'var(--accent)' : 'var(--border)' }} onClick={choose}>
+    <strong className="block truncate text-xs">{label}</strong><span className="block truncate text-[11px] text-[var(--text-secondary)]">{item.id}</span>
+  </button>;
 }
 
 export function WorkflowCanvas({ flow, change, agents, onError }: { flow: Flow; change: (flow: Flow) => void; agents: Agent[]; onError: (error: string) => void }) {
@@ -22,10 +34,13 @@ export function WorkflowCanvas({ flow, change, agents, onError }: { flow: Flow; 
   const [saved, setSaved] = useState<[string, Flow][]>(readSaved);
   const [notice, setNotice] = useState('');
   const picker = useRef<HTMLInputElement>(null);
-  const drag = useRef<{ id: string; x: number; y: number; clientX: number; clientY: number } | null>(null);
+  const [dragging, setDragging] = useState<{ id: string; x: number; y: number } | null>(null);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor));
   const node = flow.nodes.find((item) => item.id === selected);
   const source = flow.nodes.find((item) => item.id === from);
   const edgeExists = flow.edges.some((edge) => edge.from === from && edge.to === to);
+  const preview = (item: FlowNode) => dragging?.id === item.id
+    ? { ...item, x: Math.max(0, item.x + dragging.x), y: Math.max(0, item.y + dragging.y) } : item;
 
   function update(id: string, patch: Partial<FlowNode>) {
     change({ ...flow, nodes: flow.nodes.map((item) => item.id === id ? { ...item, ...patch } : item) });
@@ -49,9 +64,9 @@ export function WorkflowCanvas({ flow, change, agents, onError }: { flow: Flow; 
   return <div className="space-y-3">
     <div className="flex flex-wrap gap-2">
       <select aria-label={t('templates')} className={field} value="" onChange={(e) => {
-        if (e.target.value === 'map' || e.target.value === 'review') load(preset(e.target.value));
+        if (e.target.value === 'echo' || e.target.value === 'map' || e.target.value === 'review') load(preset(e.target.value));
         else { const [label, template] = saved[Number(e.target.value)]; load(template, label); }
-      }}><option value="" disabled>{t('templates')}</option><option value="map">Map–Reduce</option><option value="review">Review Chain</option>
+      }}><option value="" disabled>{t('templates')}</option><option value="echo">{t('echo')}</option><option value="map">Map–Reduce</option><option value="review">Review Chain</option>
         {saved.map(([label], i) => <option key={label} value={i}>{label}</option>)}</select>
       <input className={field} aria-label={t('templateName')} placeholder={t('templateName')} value={name} onChange={(e) => setName(e.target.value)} />
       <button type="button" className={field} disabled={!name.trim()} onClick={save}>{t('save')}</button>
@@ -74,6 +89,23 @@ export function WorkflowCanvas({ flow, change, agents, onError }: { flow: Flow; 
         setSelected(id);
       }}>{t('newNode')}</button>
     </div>
+    <DndContext sensors={sensors} accessibility={{
+      screenReaderInstructions: { draggable: t('dragInstructions') },
+      announcements: {
+        onDragStart: ({ active }) => t('dragStarted', { id: active.id }),
+        onDragMove: ({ active }) => dragging ? t('dragMoved', { id: active.id, x: Math.round(dragging.x), y: Math.round(dragging.y) }) : undefined,
+        onDragOver: () => undefined,
+        onDragEnd: ({ active }) => t('dragEnded', { id: active.id }),
+        onDragCancel: ({ active }) => t('dragCancelled', { id: active.id }),
+      },
+    }} onDragStart={({ active }) => { setSelected(String(active.id)); setDragging({ id: String(active.id), x: 0, y: 0 }); }}
+      onDragMove={({ active, delta }) => setDragging({ id: String(active.id), x: delta.x, y: delta.y })}
+      onDragCancel={() => setDragging(null)} onDragEnd={({ active, delta }) => {
+        const item = flow.nodes.find(candidate => candidate.id === active.id);
+        // 仅落下时保存坐标；取消保持原图，拖动预览不会把半成品写入模板。
+        if (item) update(item.id, { x: Math.max(0, Math.round(item.x + delta.x)), y: Math.max(0, Math.round(item.y + delta.y)) });
+        setDragging(null);
+      }}>
     <div className="max-h-96 overflow-auto rounded-lg border border-[var(--border)]">
       <div className="relative min-h-56 min-w-full bg-[var(--bg-secondary)]" style={{
         width: Math.max(600, ...flow.nodes.map((item) => item.x + 145)), height: Math.max(220, ...flow.nodes.map((item) => item.y + 65)),
@@ -82,24 +114,17 @@ export function WorkflowCanvas({ flow, change, agents, onError }: { flow: Flow; 
         <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full">
           <defs><marker id="flow-tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10" fill="var(--text-secondary)" /></marker></defs>
           {flow.edges.map((edge, index) => {
-            const a = flow.nodes.find((item) => item.id === edge.from), b = flow.nodes.find((item) => item.id === edge.to);
+            const sourceNode = flow.nodes.find((item) => item.id === edge.from), targetNode = flow.nodes.find((item) => item.id === edge.to);
+            const a = sourceNode && preview(sourceNode), b = targetNode && preview(targetNode);
             if (!a || !b) return null;
             return <line key={index} x1={a.x + 118} y1={a.y + 23} x2={b.x} y2={b.y + 23} stroke="var(--text-secondary)" strokeWidth="2" markerEnd="url(#flow-tip)" />;
           })}
         </svg>
-        {flow.nodes.map((item) => <button type="button" key={item.id} aria-pressed={selected === item.id} className="absolute touch-none select-none overflow-hidden rounded-lg border bg-[var(--bg-primary)] px-2 py-1 text-left"
-          style={{ left: item.x, top: item.y, width: 118, height: 46, borderColor: selected === item.id ? 'var(--accent)' : 'var(--border)' }}
-          onClick={() => setSelected(item.id)} onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId);
-            drag.current = { id: item.id, x: item.x, y: item.y, clientX: e.clientX, clientY: e.clientY }; setSelected(item.id);
-          }} onPointerMove={(e) => {
-            const start = drag.current;
-            if (start?.id === item.id) update(item.id, { x: Math.max(0, Math.round(start.x + e.clientX - start.clientX)), y: Math.max(0, Math.round(start.y + e.clientY - start.clientY)) });
-          }} onLostPointerCapture={() => { drag.current = null; }}>
-          <strong className="block truncate text-xs">{t(item.type)}</strong><span className="block truncate text-[11px] text-[var(--text-secondary)]">{item.id}</span>
-        </button>)}
+        {flow.nodes.map(item => <CanvasNode key={item.id} item={item} selected={selected === item.id}
+          choose={() => setSelected(item.id)} label={t(item.type)} dragRole={t('dragRole')} />)}
       </div>
     </div>
+    </DndContext>
     {node && <div className="flex flex-wrap items-center gap-2 rounded border border-[var(--border)] p-2">
       <strong>{t('node')} · {node.id}</strong>
       {(node.type === 'agent' || node.type === 'tool') && <select className={field} aria-label={t('agent')} value={node.agentId ?? ''} onChange={(e) => update(node.id, { agentId: e.target.value, toolName: undefined })}>

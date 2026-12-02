@@ -42,9 +42,12 @@
     "shortDescription": "Cordis-powered multi-agent desktop platform",
     "copyright": "Copyright (c) 2026 Whikol Contributors. Apache-2.0.",
     "macOS": {
-      "minimumSystemVersion": "10.15"
+      "minimumSystemVersion": "13.5"
     },
     "windows": {
+      "wix": {
+        "template": "wix/main.wxs"
+      },
       "digestAlgorithm": "sha256",
       "timestampUrl": "http://timestamp.digicert.com"
     }

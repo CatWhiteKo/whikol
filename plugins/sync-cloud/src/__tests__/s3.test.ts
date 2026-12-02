@@ -10,7 +10,7 @@ const config = {
   key: '工作/space +%.json',
 };
 const expectedPath = '/prefix/fixture-bucket/%E5%B7%A5%E4%BD%9C/space%20%2B%25.json';
-const snapshot: SyncSnapshot = { conversations: [], messages: [] };
+const snapshot: SyncSnapshot = { protocolVersion: 2, deletionEvents: [], conversations: [], messages: [] };
 const sha = (data: string) => createHash('sha256').update(data).digest('hex');
 const mac = (key: Buffer | string, data: string) => createHmac('sha256', key).update(data).digest();
 
@@ -68,7 +68,7 @@ describe('S3Backend', () => {
     await first.push(snapshot);
     const original = await first.pull(), concurrent = await second.pull();
     expect(original).toEqual(snapshot);
-    const updated: SyncSnapshot = { conversations: [{ id: 'c', title: '同步成功', createdAt: '2026-01-01', updatedAt: '2026-01-02', pinned: false, archived: false }], messages: [] };
+    const updated: SyncSnapshot = { protocolVersion: 2, deletionEvents: [], conversations: [{ id: 'c', title: '同步成功', createdAt: '2026-01-01', updatedAt: '2026-01-02', pinned: false, archived: false }], messages: [] };
     await first.push(updated, original);
     await expect(second.push(snapshot, concurrent)).rejects.toThrow(/冲突/);
     expect(await second.pull()).toEqual(updated);
@@ -76,8 +76,8 @@ describe('S3Backend', () => {
 
   it('拒绝缺少必需字段的会话和指向不存在会话的消息', async () => {
     for (const invalid of [
-      { conversations: [{ id: 'x' }], messages: [] },
-      { conversations: [], messages: [{ id: 'm', conversationId: 'x', createdAt: '2026-01-01T00:00:00.000Z', role: 'user', content: [] }] },
+      { protocolVersion: 2, deletionEvents: [], conversations: [{ id: 'x' }], messages: [] },
+      { protocolVersion: 2, deletionEvents: [], conversations: [], messages: [{ id: 'm', conversationId: 'x', createdAt: '2026-01-01T00:00:00.000Z', role: 'user', content: [] }] },
     ]) {
       const backend = new S3Backend({ ...config, fetchImpl: async () =>
         new Response(JSON.stringify(invalid), { headers: { etag: '"1"' } }) });

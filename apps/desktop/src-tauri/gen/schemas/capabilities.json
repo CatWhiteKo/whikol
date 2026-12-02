@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Default capability for Whikol Agent desktop window","local":true,"windows":["main"],"permissions":["core:default","shell:allow-open","stronghold:default"]}}
+{"default":{"identifier":"default","description":"Default capability for Whikol Agent desktop window","local":true,"windows":["main"],"permissions":["core:default","shell:allow-open"]}}

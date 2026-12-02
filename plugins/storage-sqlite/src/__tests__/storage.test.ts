@@ -7,6 +7,42 @@ import { describe, expect, it } from 'vitest';
 import { SqliteStorageService } from '../index.js';
 
 describe('SqliteStorageService', () => {
+  it('按标题及消息正文检索，字面量查询不匹配元数据且遵循归档过滤', async () => {
+    const ctx = new Context();
+    const fiber = await ctx.use(SqliteStorageService, { dbPath: ':memory:' }).await();
+    try {
+      const storage = ctx.storage!;
+      const titleMatch = await storage.createConversation({ title: 'Release Notes' });
+      const bodyMatch = await storage.createConversation({ title: '日常记录' });
+      const metadataOnly = await storage.createConversation({ title: '图片附件' });
+      await storage.addMessage({ conversationId: bodyMatch.id, message: { role: 'user', content: [
+        { type: 'text', text: '跨日退款\nRelease 进度 100%_done' },
+        { type: 'thinking', text: '核对思考记录' },
+      ] } });
+      await storage.addMessage({ conversationId: bodyMatch.id, message: { role: 'tool', content: [
+        { type: 'tool_result', toolUseId: 'run', content: 'Release 工具输出' },
+      ] } });
+      await storage.addMessage({ conversationId: metadataOnly.id, message: { role: 'user', content: [
+        { type: 'image', source: { type: 'url', url: 'https://example.com/release.png' } },
+        { type: 'tool_use', id: 'run', name: 'release', input: { text: 'Release' } },
+      ] } });
+      const ids = async (query: string) => (await storage.listConversations({ query })).map(c => c.id);
+      expect(await ids('  RELEASE  ')).toEqual(expect.arrayContaining([titleMatch.id, bodyMatch.id]));
+      expect(await ids('RELEASE')).toHaveLength(2);
+      expect(await ids('跨日退款')).toEqual([bodyMatch.id]);
+      expect(await ids('思考记录')).toEqual([bodyMatch.id]);
+      expect(await ids('工具输出')).toEqual([bodyMatch.id]);
+      expect(await ids('100%_done')).toEqual([bodyMatch.id]);
+      expect(await ids('%')).toEqual([bodyMatch.id]);
+      expect(await ids("' OR 1=1 --")).toEqual([]);
+      await storage.updateConversation(bodyMatch.id, { archived: true });
+      expect(await ids('跨日退款')).toEqual([]);
+      expect((await storage.listConversations({ query: '跨日退款', includeArchived: true })).map(c => c.id)).toEqual([bodyMatch.id]);
+      expect(await storage.listConversations({ query: '   ' })).toHaveLength(2);
+    } finally {
+      await fiber.dispose();
+    }
+  });
   it('保存角色，保护归档对话的绑定并允许解绑后删除', async () => {
     const ctx = new Context();
     const fiber = await ctx.use(SqliteStorageService, { dbPath: ':memory:' }).await();

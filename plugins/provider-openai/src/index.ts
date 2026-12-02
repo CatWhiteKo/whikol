@@ -1,6 +1,9 @@
 import type { ChatChunk, ChatRequest, Message, ProviderCapabilities } from '@whikol/core';
 import { BaseProvider, type Context } from '@whikol/sdk';
-import OpenAI from 'openai';
+import type OpenAI from 'openai';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
 
 export interface OpenAIPluginConfig {
   apiKey: string;
@@ -33,7 +36,10 @@ export class OpenAIProvider extends BaseProvider {
     this.name = config.name ?? 'OpenAI';
     this.models = config.models ?? ['gpt-4o', 'gpt-4o-mini', 'o3-mini'];
     this.defaultModel = config.defaultModel ?? this.models[0];
-    this.client = client ?? new OpenAI({ apiKey: config.apiKey, baseURL: config.baseURL });
+    // 未启用的 Provider 不加载厂商 SDK；同步初始化保留插件配置提交的原子性。
+    this.client = client ?? new (require('openai') as typeof import('openai')).OpenAI({
+      apiKey: config.apiKey, baseURL: config.baseURL,
+    });
   }
 
   async *chat(request: ChatRequest, signal?: AbortSignal): AsyncGenerator<ChatChunk> {

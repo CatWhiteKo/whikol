@@ -5,6 +5,7 @@ description = "Whikol Agent — Cordis-powered multi-agent desktop platform"
 authors = ["Whikol Contributors"]
 license = "Apache-2.0"
 edition = "2021"
+rust-version = "1.90"
 
 [lib]
 name = "whikol_agent_lib"
@@ -14,11 +15,37 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+getrandom = "0.3"
+sha2 = "0.10"
+reqwest = { version = "0.13", default-features = false }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+tempfile = "3"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-shell = "2"
 tauri-plugin-stronghold = "2"
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tracing = "0.1"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39.1"
+winreg = "0.56"
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+# 官方插件处理各桌面的登录启动入口；Windows 单独固定 HKCU，避免管理员运行时修改全局设置。
+tauri-plugin-autostart = "=2.7.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# 使用与 Tauri 相同的 WebKitGTK 绑定和系统版本，不额外引入浏览器运行时。
+webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
+
+[profile.release]
+# 优先减小随包宿主；保留展开栈，使现有 panic hook 和崩溃诊断继续执行。
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+panic = "unwind"

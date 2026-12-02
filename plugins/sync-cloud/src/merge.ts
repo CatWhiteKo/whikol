@@ -1,6 +1,7 @@
-import type { Conversation } from '@whikol/core';
-import type { StoredMessage } from '@whikol/sdk';
+import { PreferenceVersionsSchema, type Conversation } from '@whikol/core';
+import { activeDeletionTargets, mergeDeletionEvents, type StoredMessage } from '@whikol/sdk';
 import type { MergeResult, SyncConflict, SyncSnapshot } from './types.js';
+import { assertValidSnapshot } from './validate.js';
 
 function laterConversation(local: Conversation, remote: Conversation): { winner: Conversation; resolved: 'local' | 'remote' } {
   // 带时区偏移的时间戳须比较实际时刻，字符串顺序不能判断哪次编辑更晚。
@@ -9,6 +10,12 @@ function laterConversation(local: Conversation, remote: Conversation): { winner:
 }
 
 export function mergeSnapshots(local: SyncSnapshot, remote: SyncSnapshot | undefined): MergeResult {
+  assertValidSnapshot(local);
+  if (remote !== undefined) assertValidSnapshot(remote);
+  const deletionEvents = mergeDeletionEvents(local.deletionEvents, remote?.deletionEvents ?? []);
+  const targets = activeDeletionTargets(deletionEvents);
+  const deletedConversations = new Set(targets.filter(target => target.kind === 'conversation').map(target => target.conversationId));
+  const deletedMessages = new Set(targets.filter(target => target.kind === 'message').map(target => JSON.stringify([target.conversationId, target.messageId])));
   const conflicts: SyncConflict[] = [];
   const conversations = new Map<string, Conversation>();
   for (const conversation of local.conversations) conversations.set(conversation.id, conversation);
@@ -37,11 +44,31 @@ export function mergeSnapshots(local: SyncSnapshot, remote: SyncSnapshot | undef
     if (!messages.has(message.id)) messages.set(message.id, message);
   }
 
+  const merged = {};
+  for (const key of ['theme', 'language'] as const) {
+    const left = local.preferences?.[key], right = remote?.preferences?.[key];
+    if (!left && !right) continue;
+    const delta = left && right ? Date.parse(right.updatedAt) - Date.parse(left.updatedAt) : 0;
+    // 同时编辑时按值排序打破平局，使两台设备以任一同步顺序都能收敛。
+    const takeRemote = !left || Boolean(right && (delta > 0 || (delta === 0 && right.value > left.value)));
+    Object.assign(merged, { [key]: takeRemote ? right : left });
+    if (left && right && left.value !== right.value) conflicts.push({
+      kind: 'preference', id: key, localUpdatedAt: left.updatedAt, remoteUpdatedAt: right.updatedAt, resolved: takeRemote ? 'remote' : 'local',
+    });
+  }
+  // 删除事件跨轮保留；旧设备再上传原记录也不能让仍被删除的会话或消息复活。
+  const snapshot: SyncSnapshot = {
+      protocolVersion: 2,
+      deletionEvents,
+      ...(Object.keys(merged).length ? { preferences: PreferenceVersionsSchema.parse(merged) } : {}),
+      conversations: Array.from(conversations.values()).filter(item => !deletedConversations.has(item.id)),
+      messages: Array.from(messages.values()).filter(item => !deletedConversations.has(item.conversationId) &&
+        !deletedMessages.has(JSON.stringify([item.conversationId, item.id]))),
+  };
+  // 只过滤明确删除的目标；若会破坏工具配对，应整体拒绝，不能替用户多删另一条消息。
+  assertValidSnapshot(snapshot);
   return {
-    snapshot: {
-      conversations: Array.from(conversations.values()),
-      messages: Array.from(messages.values()),
-    },
+    snapshot,
     conflicts,
   };
 }

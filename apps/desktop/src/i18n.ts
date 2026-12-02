@@ -1,4 +1,5 @@
 import i18n from 'i18next';
+import { queuePreference } from './lib/preferences.js';
 import { initReactI18next } from 'react-i18next';
 import { desktopChatEn, desktopChatZh } from './lib/chat-locales.js';
 import { mediaEn, mediaZh } from './lib/media-locales.js';
@@ -6,10 +7,11 @@ import { shellEn, shellZh } from './lib/shell-locales.js';
 import { workflowEn, workflowZh } from './lib/workflow-locales.js';
 import { memoryEn, memoryZh } from './lib/memory-locales.js';
 import { pluginEn, pluginZh } from './lib/plugin-locales.js';
+import { settingsSectionsEn, settingsSectionsZh } from './lib/settings-locales.js';
 
 export const resources = {
-  zh: { translation: shellZh, desktopChat: desktopChatZh, media: mediaZh, workflow: workflowZh, memory: memoryZh, plugins: pluginZh },
-  en: { translation: shellEn, desktopChat: desktopChatEn, media: mediaEn, workflow: workflowEn, memory: memoryEn, plugins: pluginEn },
+  zh: { translation: shellZh, desktopChat: desktopChatZh, media: mediaZh, workflow: workflowZh, memory: memoryZh, plugins: pluginZh, settingsSections: settingsSectionsZh },
+  en: { translation: shellEn, desktopChat: desktopChatEn, media: mediaEn, workflow: workflowEn, memory: memoryEn, plugins: pluginEn, settingsSections: settingsSectionsEn },
 };
 
 export type LanguagePreference = 'system' | 'zh' | 'en';
@@ -40,9 +42,10 @@ void i18n.use(initReactI18next).init({
   react: { useSuspense: false },
 });
 
-export function setLanguagePreference(preference: LanguagePreference) {
+export function setLanguagePreference(preference: LanguagePreference, sync = true) {
   window.localStorage.setItem(preferenceKey, preference);
   void i18n.changeLanguage(preferredLanguage());
+  if (sync) queuePreference({ language: preference });
 }
 
 export function watchLanguage() {

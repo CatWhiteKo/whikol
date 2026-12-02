@@ -1,6 +1,9 @@
-import Anthropic from '@anthropic-ai/sdk';
+import type Anthropic from '@anthropic-ai/sdk';
+import { createRequire } from 'node:module';
 import type { ChatChunk, ChatRequest, Message, ProviderCapabilities } from '@whikol/core';
 import { BaseProvider, type Context } from '@whikol/sdk';
+
+const require = createRequire(import.meta.url);
 
 export interface ClaudePluginConfig {
   apiKey: string;
@@ -26,7 +29,10 @@ export class ClaudeProvider extends BaseProvider {
 
   constructor(config: ClaudePluginConfig, client?: Anthropic) {
     super();
-    this.client = client ?? new Anthropic({ apiKey: config.apiKey, baseURL: config.baseURL });
+    // 未启用的 Provider 不加载厂商 SDK；同步构造确保初始化失败仍发生在配置提交前。
+    this.client = client ?? new (require('@anthropic-ai/sdk') as typeof import('@anthropic-ai/sdk')).Anthropic({
+      apiKey: config.apiKey, baseURL: config.baseURL,
+    });
     this.defaultModel = config.defaultModel ?? this.models[1];
   }
 

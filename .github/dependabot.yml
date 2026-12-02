@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # pnpm 工作区由 npm 生态管理；应用依赖与 Cargo 只交给 Dependabot，避免重复 PR。
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: cargo
+    directory: /apps/desktop/src-tauri
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

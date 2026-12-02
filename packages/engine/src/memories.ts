@@ -1,5 +1,6 @@
 import type { Message } from '@whikol/core';
 import type { MemoryInput } from '@whikol/plugin-memory-vector';
+import { activeDeletionTargets } from '@whikol/sdk';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { WhikolKernel } from './kernel.js';
@@ -13,7 +14,15 @@ export function memoryText(message: Message | undefined): string {
 
 export async function importChatHistory(kernel: WhikolKernel) {
   const { memoryVector, storage } = kernel.ctx;
-  if (!storage || memoryVector.hasImportedHistory()) return;
+  if (!storage) return;
+  try {
+    // 两库提交之间硬中断会留下旧向量；每次启动都先服从有效墓碑，不能被一次导入标记短路。
+    memoryVector.purgeDeletedTargets(activeDeletionTargets(storage.exportSyncHistory().deletionEvents));
+  } catch (error) {
+    kernel.logger.error('startup memory deletion cleanup failed');
+    throw error;
+  }
+  if (memoryVector.hasImportedHistory()) return;
   const entries: MemoryInput[] = [];
   for (const conversation of await storage.listConversations({ includeArchived: true })) {
     for (const message of await storage.listMessages(conversation.id)) {

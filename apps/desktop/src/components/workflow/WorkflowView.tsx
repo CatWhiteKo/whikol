@@ -9,11 +9,11 @@ export function WorkflowView({ back }: { back: () => void }) {
   const { t } = useTranslation('workflow');
   const { agents } = useChatStore();
   const [mode, setMode] = useState<Orchestration['mode']>('workflow');
-  const [goal, setGoal] = useState('');
+  const [goal, setGoal] = useState(() => t('sampleGoal'));
   const [participants, setParticipants] = useState<string[]>([]);
   const [judgeId, setJudge] = useState('');
   const [rounds, setRounds] = useState(1);
-  const [flow, setFlow] = useState(() => preset('review'));
+  const [flow, setFlow] = useState(() => preset('echo'));
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<RunResult>();
   const [error, setError] = useState('');
@@ -51,7 +51,7 @@ export function WorkflowView({ back }: { back: () => void }) {
           </div>}
         </>}
       </fieldset>
-      <button type="submit" className="rounded bg-[var(--accent)] px-4 py-2 text-white disabled:opacity-40" disabled={!ready || running}>{t(running ? 'running' : 'run')}</button>
+      <button type="submit" className="rounded bg-[var(--accent-fill)] px-4 py-2 text-white disabled:opacity-40" disabled={!ready || running}>{t(running ? 'running' : 'run')}</button>
     </form>
     {error && <p role="alert" className="my-3 text-red-500">{error}</p>}
     {result && <section aria-live="polite" className="mt-4 rounded border border-[var(--border)] p-3"><h2 className="font-semibold">{t('result')}</h2>

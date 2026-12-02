@@ -85,7 +85,7 @@ export function ToolPanel({ conversationId }: { conversationId?: string }) {
         <label className="block">{t('tools.argsJson')}
           <textarea className="mt-1 block w-full rounded border border-[var(--border)] bg-[var(--bg-primary)] p-2 font-mono" rows={2} value={draft} onChange={(event) => setDraft(event.target.value)} />
         </label>
-        <button type="button" onClick={() => void run()} disabled={running} className="rounded bg-[var(--accent)] px-3 py-1.5 text-white disabled:opacity-50">{t(running ? 'tools.running' : 'tools.run')}</button>
+        <button type="button" onClick={() => void run()} disabled={running} className="rounded bg-[var(--accent-fill)] px-3 py-1.5 text-white disabled:opacity-50">{t(running ? 'tools.running' : 'tools.run')}</button>
       </>}
       {(error || validation) && <p role="alert" className="text-red-500">{validation ? t(validation) : error}</p>}
       <div aria-live="polite">{call && <ToolCallCard {...call} />}</div>

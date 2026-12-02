@@ -10,7 +10,7 @@ const help = `Whikol CLI
   whikol run <工作流.json> --goal <目标>    也可直接运行包含 mode 和 goal 的编排请求
   whikol plugin list | install <ID> | enable <ID> | disable <ID> | reload <ID> | uninstall <ID>
   whikol plugin install/reload <ID> --config <配置.json>
-  whikol sync                     将本机和已配置的 S3 会话快照合并并同步
+  whikol sync                     将本机和已配置的云后端会话快照合并并同步
   whikol --url http://127.0.0.1:19831       指定本机引擎，也可设置 WHIKOL_ENGINE_URL
   whikol --help
 REPL 命令：/help、/sessions、/use <会话 ID>、/new、/exit。`;

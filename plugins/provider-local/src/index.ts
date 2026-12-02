@@ -1,6 +1,10 @@
 import type { ProviderCapabilities } from '@whikol/core';
 import { OpenAIProvider } from '@whikol/plugin-provider-openai';
 import type { Context } from '@whikol/sdk';
+export { demoProvider } from './demo.js';
+export { LlamaCppProvider } from './llama-cpp.js';
+import { discoverOllamaModels } from './ollama.js';
+export { discoverOllamaModels, OllamaProvider } from './ollama.js';
 
 export interface LocalPluginConfig {
   id?: string;
@@ -43,12 +47,7 @@ export class LocalProvider extends OpenAIProvider {
   }
 
   async discoverOllamaModels(fetchImpl: typeof fetch = fetch): Promise<string[]> {
-    const res = await fetchImpl(`${this.endpoint}/api/tags`);
-    if (!res.ok) {
-      throw new Error(`Failed to discover Ollama models: ${res.status}`);
-    }
-    const data = (await res.json()) as { models?: Array<{ name: string }> };
-    return (data.models ?? []).map((m) => m.name);
+    return discoverOllamaModels(this.endpoint, fetchImpl);
   }
 }
 

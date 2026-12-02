@@ -27,12 +27,17 @@ it('会话角色约束 HTTP 与 WS 的默认模型、工具发现和执行，重
     async healthCheck() { return { status: 'healthy' }; },
     async *chat(request): AsyncGenerator<ChatChunk> {
       calls.push(structuredClone(request));
+      if (request.messages.at(-1)?.content.some(p => p.type === 'text' && p.text === '断流')) {
+        yield { type: 'tool_use', id: 'partial', name: 'shared', input: {} };
+        return;
+      }
       if (request.messages.at(-1)?.role === 'user') {
         // 模型即使生成从未公开的调用，执行器也必须按服务端角色和引擎配置重新授权。
         for (const name of names) yield { type: 'tool_use', id: name, name, input: {} };
       } else {
         yield { type: 'text_delta', text: '完成' };
       }
+      yield { type: 'done' };
     },
   });
   const server = await startEngineServer(kernel, { port: 0, allowedTools: ['shared', 'engine_only'] });
@@ -59,6 +64,16 @@ it('会话角色约束 HTTP 与 WS 的默认模型、工具发现和执行，重
     expect(linked.status).toBe(201);
     const { conversation } = await linked.json() as { conversation: { id: string; agentId: string } };
     expect(conversation.agentId).toBe(agent.id);
+
+    // 在独立会话模拟模型发出工具片段后掉线，核对真实执行器及数据库。
+    const broken = await request('/conversations', 'POST', { agentId: agent.id });
+    const brokenId = (await broken.json() as { conversation: { id: string } }).conversation.id;
+    const failed = await request('/chat', 'POST', { providerId: 'auto', conversationId: brokenId,
+      request: { messages: [{ role: 'user', content: [{ type: 'text', text: '断流' }] }] } });
+    expect(failed.ok).toBe(false);
+    expect(handled).toEqual([]);
+    expect((await kernel.ctx.storage!.listMessages(brokenId)).map(row => row.role)).toEqual(['user']);
+    calls.length = 0;
 
     const original = await request('/chat', 'POST', {
       providerId: 'auto', conversationId: conversation.id, request: prompt,
@@ -96,7 +111,7 @@ it('会话角色约束 HTTP 与 WS 的默认模型、工具发现和执行，重
       ]);
     }
     expect(handled).toEqual(['shared', 'shared']);
-    for (const id of [conversation.id, branchId]) {
+    for (const id of [conversation.id, branchId, brokenId]) {
       expect((await request(`/conversations/${id}`, 'PATCH', { agentId: null })).ok).toBe(true);
       expect((await kernel.ctx.storage!.getConversation(id))?.agentId).toBeFalsy();
     }

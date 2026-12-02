@@ -104,7 +104,7 @@ export function AgentManager({ agents, providers, refresh, close }: {
             await engineClient.deleteAgent(editing); await refresh(); useDraft(blank());
           });
         }}>{t('deleteRole')}</button>}
-        <button disabled={!draft.name.trim() || !draft.systemPrompt.trim()} className="ml-auto rounded bg-[var(--accent)] px-3 py-1 text-white disabled:opacity-40" onClick={() => void perform(async () => {
+        <button disabled={!draft.name.trim() || !draft.systemPrompt.trim()} className="ml-auto rounded bg-[var(--accent-fill)] px-3 py-1 text-white disabled:opacity-40" onClick={() => void perform(async () => {
           const saved = await engineClient.saveAgent(draft, editing || undefined);
           await refresh();
           useDraft(saved, saved.id);

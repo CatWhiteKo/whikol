@@ -10,3 +10,6 @@ target/
 .env.local
 .pnpm-store/
 .whikol/
+test-results/
+test-results-*/
+playwright-report/

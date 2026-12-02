@@ -4,6 +4,20 @@ import { describe, expect, it } from 'vitest';
 import { ClaudeProvider } from '../index.js';
 
 describe('ClaudeProvider', () => {
+  it('续聊请求保留工具调用和结果之间的关联', async () => {
+    const create = async ({ messages }: { messages: unknown[] }) => {
+      expect(messages.slice(-2)).toMatchObject([{ role: 'assistant', content: [{ type: 'tool_use', id: 'a', name: 'lookup', input: { n: 1 } }] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'a', content: '完成' }] }]);
+      return [];
+    };
+    const provider = new ClaudeProvider({ apiKey: 'fixture' }, { messages: { create } } as unknown as Anthropic);
+    // 消费惰性迭代器后，才能检查适配器提交给 SDK 的请求。
+    await provider.chat({ messages: [
+      { role: 'user', content: [{ type: 'text', text: '查询' }] },
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'a', name: 'lookup', input: { n: 1 } }] },
+      { role: 'tool', content: [{ type: 'tool_result', toolUseId: 'a', content: '完成' }] },
+    ] }).next();
+  });
+
   it('normalizes text_delta, tool_use, usage, and done chunks from Anthropic SSE', async () => {
     const mockEvents = [
       {

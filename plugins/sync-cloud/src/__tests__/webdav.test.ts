@@ -3,15 +3,26 @@ import type { SyncSnapshot } from '../types.js';
 import { WebDavBackend } from '../webdav.js';
 
 function emptySnapshot(): SyncSnapshot {
-  return { conversations: [], messages: [] };
+  return { protocolVersion: 2, deletionEvents: [], conversations: [], messages: [] };
 }
 
 describe('WebDavBackend', () => {
+  it('只使用同轮读取的强 ETag，远端并发写入时返回冲突', async () => {
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(emptySnapshot(), { headers: { etag: '"v1"' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 405 }))
+      .mockResolvedValueOnce(new Response(null, { status: 412 }));
+    const backend = new WebDavBackend({ url: 'https://dav.test/sync.json', fetchImpl });
+    const baseline = await backend.pull();
+    await expect(backend.push(emptySnapshot(), baseline)).rejects.toThrow('冲突');
+    expect(fetchImpl.mock.calls[2]?.[1]?.headers).toMatchObject({ 'If-Match': '"v1"' });
+    expect(() => new WebDavBackend({ url: 'http://dav.test/sync.json' })).toThrow('HTTPS');
+  });
   it('pull 在成功时解析快照，404 时返回 undefined，非 2xx 时抛出带状态信息的错误', async () => {
     const fetchImpl = vi.fn();
     const backend = new WebDavBackend({ url: 'https://dav.example.com/sync.json', fetchImpl: fetchImpl as unknown as typeof fetch });
 
-    fetchImpl.mockResolvedValueOnce({ ok: true, status: 200, text: async () => JSON.stringify(emptySnapshot()) });
+    fetchImpl.mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers({ etag: '"1"' }), text: async () => JSON.stringify(emptySnapshot()) });
     await expect(backend.pull()).resolves.toEqual(emptySnapshot());
 
     fetchImpl.mockResolvedValueOnce({ ok: false, status: 404 });
@@ -54,6 +65,7 @@ describe('WebDavBackend', () => {
 
   it('URL 缺失或协议非 HTTP(S) 时构造即抛错', () => {
     expect(() => new WebDavBackend({ url: '' })).toThrow('WebDAV 后端缺少同步文件 URL');
-    expect(() => new WebDavBackend({ url: 'ftp://example.com/sync.json' })).toThrow('HTTP(S)');
+    expect(() => new WebDavBackend({ url: 'ftp://example.com/sync.json' })).toThrow('HTTPS');
   });
 });
+
