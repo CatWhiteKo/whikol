@@ -18,7 +18,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "openai": "^6.49.0",
+    "openai": "^7.71.0",
     "@whikol/core": "workspace:*",
     "@whikol/sdk": "workspace:*",
     "cordis": "^4.0.0-rc.14"
