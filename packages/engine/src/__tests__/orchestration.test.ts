@@ -21,6 +21,7 @@ it('编排 HTTP 在图运行前校验所有节点的工具权限，授权后才�
     async *chat(request): AsyncGenerator<ChatChunk> {
       prompts.push(request);
       yield { type: 'text_delta', text: '模型已检查' };
+      yield { type: 'done' };
     },
   });
   for (const name of ['preview', 'publish']) {

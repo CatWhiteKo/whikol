@@ -4,7 +4,7 @@ import { Service, type Context, type ToolHandler, type ToolRegistry } from '@whi
 export class ToolRegistryService extends Service implements ToolRegistry {
   private readonly entries = new Map<string, { definition: ToolDefinition; handler: ToolHandler }>();
 
-  constructor(ctx: Context) {
+  constructor(ctx: Context, private readonly policy: { allows?: (name: string) => boolean } = {}) {
     super(ctx, 'toolRegistry');
   }
 
@@ -25,14 +25,14 @@ export class ToolRegistryService extends Service implements ToolRegistry {
     const definitions: ToolDefinition[] = [];
     for (const name of new Set(allowlist)) {
       const entry = this.entries.get(name);
-      if (entry) definitions.push(structuredClone(entry.definition));
+      if (entry && this.policy.allows?.(name) !== false) definitions.push(structuredClone(entry.definition));
     }
     return definitions;
   }
 
   async execute(call: ToolCall, allowlist: readonly string[]): Promise<ToolResult> {
     // 模型仍可生成从未公开过的工具名，因此执行时也必须重新鉴权。
-    const entry = allowlist.includes(call.name) ? this.entries.get(call.name) : undefined;
+    const entry = allowlist.includes(call.name) && this.policy.allows?.(call.name) !== false ? this.entries.get(call.name) : undefined;
     if (!entry) return { toolUseId: call.id, isError: true, content: `工具不可用：${call.name}` };
     try {
       const result = await entry.handler(call.input);

@@ -11,9 +11,14 @@ export type Orchestration = { mode: 'basic'; goal: string; agentIds: string[] } 
   { mode: 'workflow'; goal: string; workflow: Flow };
 export interface RunResult { output: string; steps: unknown[] }
 
-export function preset(kind: 'map' | 'review'): Flow {
+export function preset(kind: 'echo' | 'map' | 'review'): Flow {
   const node = (id: string, type: NodeType, x: number, y: number): FlowNode => ({ id, type, x, y });
   const edge = (from: string, to: string): Edge => ({ from, to });
+  // 首次运行只经过输入和输出节点，无需预先配置模型、角色或工具。
+  if (kind === 'echo') return {
+    nodes: [node('input', 'input', 20, 60), node('output', 'output', 240, 60)],
+    edges: [edge('input', 'output')],
+  };
   if (kind === 'review') return {
     nodes: [node('input', 'input', 20, 70), node('draft', 'agent', 195, 70), node('review', 'agent', 370, 70), node('output', 'output', 545, 70)],
     edges: [edge('input', 'draft'), edge('draft', 'review'), edge('review', 'output')],

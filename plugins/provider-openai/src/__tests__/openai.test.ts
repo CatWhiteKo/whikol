@@ -4,6 +4,20 @@ import { describe, expect, it } from 'vitest';
 import { OpenAIProvider } from '../index.js';
 
 describe('OpenAIProvider', () => {
+  it('续聊请求保留工具调用和结果之间的关联', async () => {
+    const create = async ({ messages }: { messages: unknown[] }) => {
+      expect(messages.slice(-2)).toMatchObject([{ role: 'assistant', tool_calls: [{ id: 'a', type: 'function', function: { name: 'lookup', arguments: '{"n":1}' } }] }, { role: 'tool', tool_call_id: 'a', content: '完成' }]);
+      return [];
+    };
+    const provider = new OpenAIProvider({ apiKey: 'fixture' }, { chat: { completions: { create } } } as unknown as OpenAI);
+    // 消费惰性迭代器后，才能检查适配器提交给 SDK 的请求。
+    await provider.chat({ messages: [
+      { role: 'user', content: [{ type: 'text', text: '查询' }] },
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'a', name: 'lookup', input: { n: 1 } }] },
+      { role: 'tool', content: [{ type: 'tool_result', toolUseId: 'a', content: '完成' }] },
+    ] }).next();
+  });
+
   it('normalizes text_delta, tool_use, done, and usage chunks from OpenAI SSE', async () => {
     const mockChunks = [
       {

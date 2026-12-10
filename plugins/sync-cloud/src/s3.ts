@@ -1,6 +1,5 @@
+import { assertValidSnapshot } from './validate.js';
 import { createHash, createHmac } from 'node:crypto';
-import { MessageSchema } from '@whikol/core';
-import { z } from 'zod';
 import type { SyncBackend, SyncSnapshot } from './types.js';
 
 export interface S3BackendConfig {
@@ -42,46 +41,6 @@ function sha256(value: string): string {
 
 function hmac(key: string | Buffer, value: string): Buffer {
   return createHmac('sha256', key).update(value).digest();
-}
-
-const idSchema = z.string().min(1);
-const timestampSchema = z.string().refine((value) => Number.isFinite(Date.parse(value)));
-const snapshotSchema = z.object({
-  conversations: z.array(z.object({
-    id: idSchema, title: z.string(), agentId: idSchema.optional(), modelId: idSchema.optional(),
-    createdAt: timestampSchema, updatedAt: timestampSchema, archived: z.boolean(), pinned: z.boolean(),
-  })),
-  messages: z.array(MessageSchema.extend({
-    id: idSchema, conversationId: idSchema, createdAt: timestampSchema, parentId: idSchema.optional(),
-  })),
-});
-
-function assertValidSnapshot(value: unknown): asserts value is SyncSnapshot {
-  const result = snapshotSchema.safeParse(value);
-  if (!result.success) throw new Error('S3 同步快照字段无效');
-  const { conversations, messages } = result.data;
-  const conversationIds = new Set(conversations.map((item) => item.id));
-  const byId = new Map(messages.map((item) => [item.id, item]));
-  if (conversationIds.size !== conversations.length || byId.size !== messages.length) {
-    throw new Error('S3 同步快照包含重复 ID');
-  }
-  const checked = new Set<string>();
-  for (const message of messages) {
-    if (!conversationIds.has(message.conversationId)) throw new Error('S3 消息缺少所属会话');
-    // 分支允许父消息排在子消息之后；沿索引检查整条链，并复用已经确认无环的链。
-    const chain = new Set<string>();
-    let current = message;
-    while (!checked.has(current.id)) {
-      if (chain.has(current.id)) throw new Error('S3 消息父链存在环');
-      chain.add(current.id);
-      if (!current.parentId) break;
-      const parent = byId.get(current.parentId);
-      // 重新生成的回复引用原会话中的消息，原会话也可能已被用户删除。
-      if (!parent) break;
-      current = parent;
-    }
-    for (const id of chain) checked.add(id);
-  }
 }
 
 export class S3Backend implements SyncBackend {
@@ -136,6 +95,7 @@ export class S3Backend implements SyncBackend {
   }
 
   async push(snapshot: SyncSnapshot, baseline?: SyncSnapshot): Promise<void> {
+    assertValidSnapshot(snapshot);
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (baseline === undefined) {
       headers['if-none-match'] = '*';
@@ -151,3 +111,4 @@ export class S3Backend implements SyncBackend {
     if (!response.ok) throw new Error(`S3 上传失败：HTTP ${response.status}`);
   }
 }
+

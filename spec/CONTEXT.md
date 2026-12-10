@@ -154,8 +154,8 @@ DeepSeek: 同 OpenAI 格式
 
 ### 开发依赖
 
-- Node.js 22+ LTS
-- Rust stable (1.80+)
+- Node.js 最低 22.16.0；开发与构建使用 24.x
+- Rust stable (1.90+)
 - pnpm 9+
 - Git
 

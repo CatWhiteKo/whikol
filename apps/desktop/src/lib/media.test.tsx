@@ -24,4 +24,12 @@ describe('附件与富文本', () => {
     expect(html).toContain('class="katex"');
     expect(html).toContain('class="katex-display"');
   });
+
+  it('升级数学排版依赖后仍拒绝公式中的外部资源与 HTML 扩展', () => {
+    // 模型输出不可信；公式不能绕过 Markdown 的链接和资源控制。
+    const html = renderToStaticMarkup(<MarkdownRenderer theme="light" content={String.raw`$$\href{https://untrusted.invalid}{link}\includegraphics{https://untrusted.invalid/image}\htmlClass{injected}{x}$$`}/>);
+    expect(html).not.toContain('href="https://untrusted.invalid');
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('class="injected"');
+  });
 });

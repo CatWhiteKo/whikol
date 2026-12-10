@@ -17,6 +17,7 @@ it('两列发送同一角色和提示至不同会话，停止第一列不影响�
   );
   const [first, second] = stream.mock.calls.map(([request]) => request);
   expect(first.messages).toEqual(second.messages);
+  expect(first.messages).toEqual([{ id: 'question', role: 'user', content: [{ type: 'text', text: '同一问题' }] }]);
   expect([first.agentId, second.agentId]).toEqual(['writer', 'writer']);
   expect(first.conversationId).not.toBe(second.conversationId);
   callbacks[1].onChunk({ type: 'text_delta', text: 'second answer' });

@@ -7,8 +7,8 @@
 | 层次 | 语言 | 版本要求 | 说明 |
 |------|------|---------|------|
 | **主语言** | TypeScript | 5.5+ | 全栈统一，引擎 + 前端 + CLI |
-| **桌面壳** | Rust | 1.80+ | Tauri 2.0 后端，仅窗口管理和 sidecar |
-| **构建脚本** | TypeScript | — | turbo + tsx 执行 |
+| **桌面壳** | Rust | 1.90+（stable） | 当前锁定 Tauri 2.12.7 声明最低 Rust 1.90；仅窗口管理和 sidecar |
+| **构建脚本** | TypeScript | — | turbo + tsx执行；scripts/、.github/scripts/与测试启动脚本使用.ts，严格类型检查；发行包内Node引擎不依赖tsx |
 
 ### 架构核心
 
@@ -34,15 +34,17 @@
 | **图标** | Lucide React | 一致性好、tree-shakable |
 | **拖拽** | @dnd-kit | 现代拖拽库，无障碍友好 |
 
+前端已接入React Router 7.18.7（HashRouter适配Tauri静态资源，页面导航只以路由为准）、@dnd-kit/core 6.3.1（画布指针/键盘节点移动）及shadcn/ui的共享Button/Dialog/Tabs源码（Radix实现）。保留组件官方来源及完整MIT授权，桌面打包随资源分发 `licenses/SHADCN-LICENSE.txt`。
+
 ### 引擎（Node.js 独立进程）
 
 | 组件 | 技术 | 说明 |
 |------|------|------|
-| **运行时** | Node.js | 22+ LTS |
+| **运行时** | Node.js | 最低 22.16.0；开发与构建使用 24.x（`.nvmrc`） |
 | **HTTP 框架** | Hono | 轻量、类型安全、多运行时兼容 |
 | **WebSocket** | ws | Node.js 标准 WebSocket 库 |
 | **Schema 校验** | Zod | 运行时类型校验 + 类型推导 |
-| **Token 计数** | tiktoken (via WASM) | 准确计算各模型 token |
+| **Token 计数** | tiktoken 1.0.22 (WASM) + UTF-8保守估算 | 官方映射支持模型精确分词文本；未知/缺失模型按UTF-8字节估算，协议/图像与输出继续预留；2026-12-01用户批准 |
 | **日志** | pino | 高性能结构化日志 |
 
 ### LLM SDK
@@ -54,7 +56,7 @@
 | **DeepSeek** | openai（改 baseURL） | OpenAI 兼容 API |
 | **Gemini** | @google/genai | 官方 SDK |
 | **本地模型** | openai（改 baseURL） | 对接 Ollama / LM Studio / vLLM |
-| **llama.cpp** | node-llama-cpp | 内置本地推理（可选） |
+| **llama.cpp** | node-llama-cpp 3.22.4 | 内置本地推理（可选）；Windows/Linux/macOS Intel 使用官方 CPU 包，Apple Silicon 使用 Metal 包；运行时禁止源码下载及自动编译 |
 
 ### 协议
 
@@ -67,8 +69,8 @@
 
 | 组件 | 技术 | 说明 |
 |------|------|------|
-| **关系数据** | better-sqlite3 | 同步 API、零依赖、嵌入式 |
-| **ORM / 查询** | Drizzle ORM | 轻量、类型安全、SQL-first |
+| **关系数据** | Node 内置 `node:sqlite` | `DatabaseSync`、扩展加载与在线备份；不引入独立 SQLite 原生驱动 |
+| **ORM / 查询** | Drizzle ORM（`sqlite-proxy`） | 通过代理适配 `DatabaseSync` |
 | **向量检索** | sqlite-vec 扩展 | SQLite 向量扩展，无需独立向量数据库 |
 | **密钥存储** | Tauri Stronghold | Rust 加密存储，安全性高 |
 | **配置文件** | YAML | 人类可读、编辑友好 |
@@ -85,6 +87,8 @@
 | **Git Hooks** | simple-git-hooks + lint-staged | 提交前自动检查 |
 | **包管理** | pnpm | 快速、严格、磁盘高效 |
 
+Git Hooks使用精确版本simple-git-hooks 2.14.0与lint-staged 17.6.3，开发环境Node24。`pnpm hooks:install` 显式安装受保护的pre-commit；存在自定义hooksPath或已有pre-commit时拒绝覆盖，保留其他hook。依赖安装通过 `pnpm.neverBuiltDependencies` 禁用simple-git-hooks自动写hook；新克隆需执行安装命令。提交仅对暂存TS/TSX运行ESLint、JSON/YAML/Markdown运行Prettier检查，使用 `--fail-on-changes`，不执行 `--fix`/`--write` 或自动提交；`pnpm test:hooks` 使用独立临时仓库验证。
+
 ### CI/CD & 发布
 
 | 组件 | 技术 | 说明 |
@@ -92,7 +96,7 @@
 | **CI** | GitHub Actions | 多平台构建矩阵 |
 | **桌面打包** | Tauri bundler | .msi (Win) / .dmg (mac) / .deb .AppImage (Linux) |
 | **自动更新** | Tauri updater | 增量更新、签名验证 |
-| **版本管理** | changesets | 语义化版本、自动 changelog |
+| **版本管理** | Changesets 2.31.1 | 适配锁定的 pnpm 9；`@whikol/*` 固定版本组，含私有桌面包 |
 | **代码签名** | Apple Developer / Windows Authenticode | 发布包签名 |
 
 ---
@@ -122,8 +126,9 @@
 - **主要依赖**：锁定大版本，小版本允许自动升级（`^`）
 - **Cordis / Tauri**：紧跟最新稳定版
 - **LLM SDK**：紧跟最新版以获得新 API 支持
-- **Node.js**：使用 LTS 版本（22.x），`.nvmrc` 锁定
-- **Rust**：使用 stable channel，`rust-toolchain.toml` 锁定
+- **Node.js**：最低 22.16.0（在线备份依赖 `node:sqlite.backup`）；`.nvmrc` 与构建 CI 使用 24.x。桌面发行包自带构建时的 Node 及对应许可证。
+- **macOS**：桌面最低 13.5，与随包官方 Node 24 的平台要求一致；不以降级运行时或裁剪功能维持旧系统支持。
+- **Rust**：根 `rust-toolchain.toml` 选择 stable channel；桌面 `Cargo.toml` 声明最低 1.90，`Cargo.lock` 锁定依赖。stable 通道会随工具链更新，不代表固定某个补丁版本。本机本轮验证使用 Rust 1.100.1。
 - **pnpm**：`packageManager` 字段锁定版本
 
 ## Node.js 与 Rust 的分工

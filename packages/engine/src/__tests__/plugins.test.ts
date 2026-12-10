@@ -6,8 +6,28 @@ import type { ChatChunk } from '@whikol/core';
 import { expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { WhikolKernel } from '../kernel.js';
-import { PluginManager, type CatalogItem } from '../plugins.js';
+import { PluginManager, providerCatalog, type CatalogItem } from '../plugins.js';
 import { startEngineServer } from '../server.js';
+
+it('仅显式开启演示时注册无密钥模型，并分块返回本轮消息', async () => {
+  expect(providerCatalog({}).some(item => item.id === 'demo')).toBe(false);
+  const kernel = new WhikolKernel({ logLevel: 'silent' });
+  try {
+    const catalog = providerCatalog({ WHIKOL_DEMO_MODE: '1' });
+    await kernel.loadPlugin('plugin-manager', PluginManager, { dbPath: ':memory:', catalog }).await();
+    const provider = kernel.ctx.providerManager.get('demo')!;
+    expect(provider.models).toEqual(['whikol-demo']);
+    const chunks: string[] = [];
+    const stream = provider.chat({ messages: [{ role: 'user', content: [{ type: 'text', text: '你好' }] }] });
+    for await (const chunk of stream) {
+      if (chunk.type === 'text_delta') chunks.push(chunk.text);
+    }
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.join('')).toContain('已收到「你好」');
+  } finally {
+    await kernel.dispose();
+  }
+});
 
 it('持久化目录操作，重载失败保留配置，切换实例不中断正在输出的 WebSocket 会话', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'whikol-plugins-'));
@@ -27,6 +47,7 @@ it('持久化目录操作，重载失败保留配置，切换实例不中断正�
           yield { type: 'text_delta', text: defaultModel + ':start' };
           await streamGate;
           yield { type: 'text_delta', text: defaultModel + ':end' };
+          yield { type: 'done' };
         },
       };
     },

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "仅更新 GitHub Actions；npm/pnpm 和 Cargo 由 Dependabot 管理，避免重复 PR。",
+  "enabledManagers": ["github-actions"],
+  "automerge": false,
+  "platformAutomerge": false,
+  "dependencyDashboard": { "enabled": false },
+  "prHourlyLimit": 2,
+  "prConcurrentLimit": 5
+}

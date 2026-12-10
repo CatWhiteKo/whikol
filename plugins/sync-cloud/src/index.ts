@@ -1,10 +1,11 @@
-import { Service, type Context, type StorageService, type StoredMessage } from '@whikol/sdk';
+import { Service, type Context, type StorageService } from '@whikol/sdk';
 import { z } from 'zod';
 import { GistBackend } from './gist.js';
 import { mergeSnapshots } from './merge.js';
 import { S3Backend } from './s3.js';
 import type { SyncBackend, SyncConflict, SyncSnapshot } from './types.js';
 import { WebDavBackend } from './webdav.js';
+import { assertValidSnapshot } from './validate.js';
 
 const WebDavConfigSchema = z.object({
   type: z.literal('webdav'),
@@ -60,6 +61,7 @@ declare module 'cordis' {
 export class SyncCloudService extends Service {
   static readonly inject = ['storage'];
   readonly backend: SyncBackend;
+  private pending: Promise<unknown> = Promise.resolve();
 
   constructor(ctx: Context, config: SyncCloudConfig) {
     super(ctx, 'sync');
@@ -73,13 +75,11 @@ export class SyncCloudService extends Service {
     return storage;
   }
 
-  private async collectSnapshot(): Promise<SyncSnapshot> {
-    const conversations = await this.storage.listConversations({ includeArchived: true });
-    const messages: StoredMessage[] = [];
-    for (const conversation of conversations) {
-      messages.push(...(await this.storage.listMessages(conversation.id)));
-    }
-    return { conversations, messages };
+  private collectSnapshot(): SyncSnapshot {
+    // 同步事务同时读取业务记录、删除事件与偏好，避免拼接出跨时刻的本地基线。
+    const snapshot = this.storage.exportSyncHistory();
+    assertValidSnapshot(snapshot);
+    return snapshot;
   }
 
   /**
@@ -87,13 +87,30 @@ export class SyncCloudService extends Service {
    * 云端接受合并结果后，将本轮增量写回本地。
    * 返回值中的 conflicts 供上层 UI 提示用户哪些会话被远端覆盖。
    */
-  async sync(): Promise<SyncResult> {
-    const local = await this.collectSnapshot();
+  sync(): Promise<SyncResult> {
+    // 串行范围包含收集、拉取、提交与本地应用；上一轮失败也不能阻断下一轮重试。
+    const operation = this.pending.then(() => this.syncOnce());
+    this.pending = operation.catch(() => {});
+    return operation;
+  }
+
+  private async syncOnce(): Promise<SyncResult> {
+    this.collectSnapshot();
     const remote = await this.backend.pull();
+    // 拉取等待期间发生的本地删除/撤销须纳入本轮上传，因此拉取后重新取得原子基线。
+    const local = this.collectSnapshot();
     const { snapshot, conflicts } = mergeSnapshots(local, remote);
     // 云端确认接受该版本后才写入本地，否则版本冲突会把已过期的远端数据留在本机。
-    await this.backend.push(snapshot, remote);
-    await this.storage.importSyncHistory(snapshot, local);
+    // Cordis 4 的静态 inject 均为必需依赖；get() 保留无宿主协调器的独立存储运行方式。
+    const coordinator = this.ctx.get('historySyncCoordinator');
+    const release = coordinator?.begin(snapshot);
+    try {
+      await this.backend.push(snapshot, remote);
+      if (coordinator) coordinator.apply(snapshot, local);
+      else await this.storage.importSyncHistory(snapshot, local);
+    } finally {
+      release?.();
+    }
     return { conflicts, pulled: remote !== undefined };
   }
 }

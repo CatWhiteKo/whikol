@@ -1,4 +1,5 @@
 import i18n from '../i18n.js';
+import { invoke } from '@tauri-apps/api/core';
 import type { Orchestration, RunResult } from './workflows.js';
 export interface ProviderInfo {
   id: string;
@@ -84,6 +85,13 @@ export interface ChatCompletion {
   message: ChatMessage;
 }
 
+export class ConversationUndoError extends Error {
+  constructor(readonly status: number) {
+    super(i18n.t(status === 404 ? 'client.undoExpired' : status === 409 ? 'client.undoConflict' : 'client.undo', { status }));
+    this.name = 'ConversationUndoError';
+  }
+}
+
 export interface PluginInfo {
   id: string;
   name: string;
@@ -96,6 +104,8 @@ export interface PluginInfo {
   };
   config: Record<string, string | string[]>;
 }
+
+export interface ToolPermission { name: string; allowed: boolean }
 
 async function pluginRequest<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(ENGINE_BASE_URL + '/plugins' + path, options);
@@ -133,6 +143,29 @@ async function agentRequest<T>(path: string, options?: RequestInit): Promise<T> 
 }
 
 export const engineClient = {
+  async frontendEvent(kind: 'runtime-error' | 'unhandled-rejection', signal: AbortSignal): Promise<void> {
+    const response = await fetch(ENGINE_BASE_URL + '/diagnostics/frontend-events', {
+      method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind }), signal,
+    });
+    // 诊断通道自身的响应也可能含敏感异常；失败只向安装器返回固定错误，不读取响应正文。
+    if (response.status !== 202) throw new Error('Frontend event delivery failed');
+  },
+  async listToolPermissions(signal: AbortSignal): Promise<ToolPermission[]> {
+    const response = await fetch(ENGINE_BASE_URL + '/permissions/tools', { signal });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return ((await response.json()) as { tools: ToolPermission[] }).tools;
+  },
+  async setToolPermission(name: string, allowed: boolean): Promise<ToolPermission> {
+    // 引擎重启会更换凭证，修改时再向桌面宿主申请，避免持久化或复用旧值。
+    const token = await invoke<string>('tool_permission_token');
+    const response = await fetch(ENGINE_BASE_URL + '/permissions/tools/' + encodeURIComponent(name), {
+      method: 'PUT', redirect: 'error', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ allowed }),
+    });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return response.json() as Promise<ToolPermission>;
+  },
   async listPlugins(signal: AbortSignal): Promise<PluginInfo[]> {
     return (await pluginRequest<{ plugins: PluginInfo[] }>('', { signal })).plugins;
   },
@@ -206,13 +239,19 @@ export const engineClient = {
 
   async listProviders(): Promise<ProviderInfo[]> {
     const res = await fetch(`${ENGINE_BASE_URL}/providers`);
-    if (!res.ok) return [];
+    // 读取失败不能伪装成合法的空模型清单，否则会抹掉当前选择并误报密钥应用后的刷新成功。
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as { providers: ProviderInfo[] };
     return data.providers;
   },
 
-  async listConversations(): Promise<Conversation[]> {
-    const res = await fetch(`${ENGINE_BASE_URL}/conversations`);
+  async listConversations(options?: { query?: string; includeArchived?: boolean; signal?: AbortSignal }): Promise<Conversation[]> {
+    const query = options?.query?.trim();
+    const params = new URLSearchParams();
+    if (query) params.set('q', query);
+    if (options?.includeArchived) params.set('includeArchived', 'true');
+    const suffix = params.size ? `?${params}` : '';
+    const res = await fetch(`${ENGINE_BASE_URL}/conversations${suffix}`, { signal: options?.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as { conversations: Conversation[] };
     return data.conversations;
@@ -229,7 +268,7 @@ export const engineClient = {
     return data.conversation;
   },
 
-  async updateConversation(id: string, patch: { title?: string; pinned?: boolean; agentId?: string | null }): Promise<Conversation> {
+  async updateConversation(id: string, patch: { title?: string; pinned?: boolean; archived?: boolean; agentId?: string | null }): Promise<Conversation> {
     const res = await fetch(`${ENGINE_BASE_URL}/conversations/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -240,18 +279,37 @@ export const engineClient = {
     return data.conversation;
   },
 
-  async deleteConversation(id: string): Promise<void> {
+  async deleteConversation(id: string): Promise<string> {
     const res = await fetch(`${ENGINE_BASE_URL}/conversations/${id}`, {
       method: 'DELETE',
     });
     if (!res.ok) throw new Error(i18n.t('client.remove', { status: res.status }));
+    return ((await res.json()) as { undoToken: string }).undoToken;
+  },
+
+  async undoDeleteConversation(token: string): Promise<Conversation> {
+    const response = await fetch(`${ENGINE_BASE_URL}/conversations/undo`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+    });
+    if (!response.ok) throw new ConversationUndoError(response.status);
+    return ((await response.json()) as { conversation: Conversation }).conversation;
   },
 
   async listMessages(conversationId: string): Promise<ChatMessage[]> {
     const res = await fetch(`${ENGINE_BASE_URL}/conversations/${conversationId}/messages`);
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as { messages: ChatMessage[] };
     return data.messages.map((message) => ({ ...message, persisted: true }));
+  },
+
+  async deleteMessage(conversationId: string, messageId: string): Promise<ChatMessage[]> {
+    const response = await fetch(`${ENGINE_BASE_URL}/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`, { method: 'DELETE' });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({})) as { error?: unknown };
+      throw new Error(typeof body.error === 'string' ? body.error : `HTTP ${response.status}`);
+    }
+    const body = await response.json() as { deleted: true; messages: ChatMessage[] };
+    return body.messages.map(message => ({ ...message, persisted: true }));
   },
 
   streamChat(
@@ -261,6 +319,7 @@ export const engineClient = {
       model?: string;
       strategy?: RouteStrategy;
       regenerateFrom?: string;
+      editFrom?: { messageId: string; content: ContentPart[] };
       agentId?: string;
       messages: ChatMessage[];
     },
@@ -271,6 +330,14 @@ export const engineClient = {
       onError: (error: string) => void;
     },
   ): () => void {
+    const branching = params.regenerateFrom !== undefined || params.editFrom !== undefined;
+    const turn = params.messages[0];
+    if (branching ? params.messages.length !== 0 : params.messages.length !== 1 || turn?.role !== 'user' ||
+      turn.content.some(part => part.type !== 'text' && part.type !== 'image') ||
+      !turn.content.some(part => part.type === 'image' || (part.type === 'text' && part.text.trim()))) {
+      // 编程错误须在打开连接前显式拒绝，不能静默截断旧协议的客户端历史。
+      throw new Error(i18n.t('desktopChat:invalidOutgoingMessage'));
+    }
     const ws = new WebSocket(ENGINE_WS_URL);
     let finished = false;
 
@@ -281,6 +348,7 @@ export const engineClient = {
           providerId: params.providerId,
           strategy: params.strategy,
           regenerateFrom: params.regenerateFrom,
+          editFrom: params.editFrom,
           agentId: params.agentId,
           conversationId: params.conversationId,
           request: {

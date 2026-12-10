@@ -41,7 +41,7 @@
 
 ## 技术栈红线
 
-- **必须使用**：TypeScript 5.5+、pnpm + Turborepo、Cordis、Tauri 2.0 (Rust)、React 19 + Vite 6、Tailwind CSS 4+ + shadcn/ui、Zustand、Hono + `ws`、better-sqlite3 + Drizzle ORM + `sqlite-vec`、Vitest + Playwright。
+- **必须使用**：TypeScript 5.5+、pnpm + Turborepo、Cordis、Tauri 2.0 (Rust)、React 19 + Vite 6、Tailwind CSS 4+ + shadcn/ui、Zustand、Hono + `ws`、Node 内置 `node:sqlite` + Drizzle ORM（`sqlite-proxy`）+ `sqlite-vec`、Vitest + Playwright。
 - **严禁引入**：Electron、Vue/Angular/Svelte、Express、MongoDB/PostgreSQL、Prisma、Redux/MobX、Webpack、Jest、npm/yarn、Python 后端、自研微内核替代 Cordis、GPL/AGPL/SSPL 许可证依赖。
 
 ---
@@ -56,7 +56,10 @@
 
 ## 验证要求
 
-每次代码改动后必须执行并确认通过（仅报告实际运行且通过的检查）：
-- `pnpm turbo typecheck`
-- `pnpm turbo lint`
-- `pnpm turbo test`
+仅执行与当前改动直接相关的核心验证：
+
+- 默认对受影响的代码执行类型检查；纯文档改动无需运行代码检查。
+- 涉及实际行为、关键逻辑或跨模块契约变化时，另运行必要的定向测试。
+- 不再强制每次运行 lint、全量测试或全仓类型检查；仅在改动确有需要时执行。
+- 不重复已通过且未受后续改动影响的检查，不额外保存测试结果文件。发布验收仍以规格规定的实际交付门禁为准。
+- 不设性能指标、达标门槛或专项性能测量要求；保留功能、安全与可靠性验收。

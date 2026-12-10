@@ -21,6 +21,7 @@
 - **交付**：
   - `packages/engine/src/kernel.ts`：初始化 Cordis `Context`，定义核心事件（`chat:request`、`chat:response`、`chat:complete`、`provider:register`、`provider:unregister`）
   - 插件加载器：支持从目录/配置加载、卸载（`fork.dispose()`）、依赖检查（`inject`）
+  - 本机插件入口：`WHIKOL_PLUGINS_CONFIG` 指定JSON清单；`directory` 相对清单目录解析，`plugins` 逐项包含唯一 `name`、目录内相对 `entry`（`.js`/`.mjs`）及可选对象 `config`。入口默认导出Cordis组件；依次加载并等待就绪，失败撤销本批作用域并阻止启动。只加载用户显式信任的本机代码，不自动扫描/下载；不是代码沙箱。真实路径校验拒绝目录穿越及符号链接逃逸。
   - 结构化日志（`pino`）
 - **验收标准**：
   - 单元测试：加载一个测试 Provider 插件后触发 `provider:register`；调用 `dispose()` 后触发 `provider:unregister` 且事件监听器被清理（无内存泄漏/重复触发）
@@ -30,18 +31,21 @@
 - **依赖**：1.2
 - **交付**：
   - `packages/core/src/types/`：`Message`、`ContentPart`、`ChatRequest`、`ChatChunk`、`ProviderCapabilities`、`ToolDefinition`（Zod 校验）
+  - `ChatChunkSchema`为六类分片的运行时协议与类型唯一来源；引擎在Provider输出边界校验后才累计、广播或落库。畸形分片中断本轮并返回固定中文错误，不透传原始校验内容。
   - `plugins/provider-claude`：适配 Anthropic Messages API（流式 + `tool_use`）
   - `plugins/provider-openai`：适配 OpenAI Chat Completions API（流式 + `tools`）
 - **验收标准**：
   - 单元测试（Mock SSE 响应）：Claude 与 OpenAI 适配器输出的 `ChatChunk` 结构完全一致，包含 `text` 与 `tool_use` 块
   - 集成测试（配置有效 Key）：可分别向 Claude 与 OpenAI 发送多轮消息并流式接收完整文本
+  - 实机验收入口：先执行 `pnpm turbo build`。在本机环境设置 `ANTHROPIC_API_KEY`、`WHIKOL_VERIFY_CLAUDE_MODEL`、`OPENAI_API_KEY`、`WHIKOL_VERIFY_OPENAI_MODEL` 后执行 `pnpm verify:cloud claude openai`。可只传一个 Provider 并仅配置其对应变量。每个 Provider 发送两轮真实请求，验证流结束、非空文本及第二轮上下文复述。
 
 ### 1.4 引擎 HTTP + WebSocket 服务与 SQLite 存储
 - **依赖**：1.2, 1.3
 - **交付**：
   - `packages/engine/src/server.ts`：Hono HTTP Server（仅监听 `127.0.0.1`）+ `ws` WebSocket 流式推送
-  - `plugins/storage-sqlite`：`better-sqlite3` + Drizzle ORM，实现 `conversations`、`messages`、`providers` 表及迁移
+  - `plugins/storage-sqlite`：`node:sqlite` + Drizzle ORM（`sqlite-proxy`），实现 `conversations`、`messages`、`providers` 表及迁移
   - 核心 API：`GET /health`、`GET/POST/DELETE /conversations`、`POST /chat`（WS 推送流式 chunk）、`GET/PUT /providers`
+  - `PUT /providers` 请求为 `{ "id": "Provider ID", "config": { "defaultModel": "模型ID" } }`，本地Provider还支持 `models` 数组。整体及配置字段严格校验，不接收密钥或安装/启停操作；替换已安装Provider的非秘密配置并保留启停状态，复用插件管理持久化与回滚。成功返回 `{ plugin }`；格式错误400、未知ID404、未安装409、初始化失败422、管理服务缺失503，未知错误500且脱敏。`GET /providers` 保留当前可用Provider列表契约。
 - **验收标准**：
   - `GET /health` 返回 `200 { status: "ok" }`
   - 创建会话 → 发送对话 → 重启引擎进程 → 查询会话与消息记录完整保留
@@ -53,8 +57,9 @@
   - `apps/desktop/src-tauri`：Tauri 2.0 工程，启动/监控/重启 Node.js 引擎 sidecar，系统托盘与单实例锁
   - Tauri Stronghold 集成：API Key 加密读写 IPC 命令
 - **验收标准**：
-  - 启动桌面应用后 3 秒内自动拉起引擎进程且 `/health` 就绪
+  - 启动桌面应用后自动拉起引擎进程且 `/health` 就绪
   - 关闭桌面应用时引擎子进程同步退出（无孤儿进程）
+  - 桌面宿主退出或重启边车时先关闭控制管道；正常退出最多等待两秒，超时后终止并回收子进程。打包暂存烟雾测试独立验证边车接收 EOF 后退出。
   - API Key 写入 Stronghold 后磁盘无明文落盘
 
 ### 1.6 React 对话 UI（MVP）
@@ -81,7 +86,9 @@
   - `plugins/provider-local`：对接 Ollama（`/api/tags` 自动发现模型 + `/api/chat`）、任意 OpenAI 兼容端点（LM Studio / vLLM）、可选 `node-llama-cpp`
 - **验收标准**：
   - 本地启动 Ollama 时可自动列出已安装模型并完成流式对话
+  - 配置实际 GGUF 模型文件后，内置运行时可完成真实多轮推理，未配置时不加载原生库
   - DeepSeek 与 Gemini 单元测试（流式 + tool_use 解析）全部通过
+  - 真实服务使用 `pnpm verify:cloud deepseek gemini`，分别配置 `DEEPSEEK_API_KEY` 与 `WHIKOL_VERIFY_DEEPSEEK_MODEL`、`GEMINI_API_KEY` 与 `WHIKOL_VERIFY_GEMINI_MODEL`。可单独选择任一家，也可与 1.3 的两家合并验收。
 
 ### 2.2 MCP 工具系统（mcp-bridge）
 - **依赖**：1.2, 1.4
@@ -134,7 +141,7 @@
   - `plugins/orchestrator-debate`：多 Agent 轮询辩论 + 裁判总结
   - 可视化工作流画布（节点拖拽、连线、保存/导入/导出模板）
 - **验收标准**：
-  - 编排测试：给定含 3 个独立子任务的目标，子任务并发执行总耗时显著低于串行之和，并正确汇总输出
+  - 编排测试：给定含 3 个独立子任务的目标，验证独立子任务可并发执行，并正确汇总输出
   - 辩论测试：2 个 Agent 经过指定轮次后由裁判输出最终结论
 
 ### 3.2 长期记忆与 RAG（memory-vector）

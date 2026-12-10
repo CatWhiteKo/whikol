@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "action-item",
+      "kind": "plugin",
+      "name": "行动项格式化",
+      "description": "将任务、负责人和截止日期整理为 Markdown 待办事项。",
+      "definition": {
+        "type": "text-template",
+        "fields": ["task", "owner", "due"],
+        "template": "- [ ] {{task}}（负责人：{{owner}}，截止：{{due}}）"
+      }
+    },
+    {
+      "id": "meeting-notes",
+      "kind": "agent",
+      "name": "会议纪要助手",
+      "description": "从会议记录提取决定、负责人和待办。",
+      "definition": {
+        "name": "会议纪要助手",
+        "systemPrompt": "依据用户提供的会议记录整理决定、负责人和待办。原文没有给出的负责人或截止日期请标为待确认。",
+        "allowedTools": []
+      }
+    },
+    {
+      "id": "input-echo",
+      "kind": "workflow",
+      "name": "输入回显",
+      "description": "把输入原样送到输出节点，可用于验证工作流连接。",
+      "definition": {
+        "nodes": [
+          { "id": "input", "type": "input", "x": 20, "y": 60 },
+          { "id": "output", "type": "output", "x": 240, "y": 60 }
+        ],
+        "edges": [{ "from": "input", "to": "output" }]
+      }
+    }
+  ]
+}

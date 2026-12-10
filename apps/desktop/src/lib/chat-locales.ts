@@ -1,4 +1,10 @@
 export const desktopChatZh = {
+  systemMessage: '系统消息',
+  invalidOutgoingMessage: '聊天请求必须只包含本轮用户的文本或图片。',
+  historyRefreshError: '回复已保存，但消息操作暂不可用。请重新选择当前会话以重试读取历史。', reloadHistory: '重新读取历史',
+  editMessage: '编辑消息', editedMessage: '修改消息正文', deleteMessage: '删除消息', deleteMessageConfirm: '确认删除这条消息？', deleteMessageHint: '删除后无法恢复；依赖此消息的工具调用可能阻止删除。', editBranchHint: '保存后创建新分支，原对话和图片保留。使用顶部所选模型或自动路由。', saveBranch: '保存并创建分支', cancelMessageAction: '取消', deletingMessage: '正在删除…', hiddenMessage: '非文本消息',
+  copyMessage: '复制消息', copiedMessage: '消息已复制', copyFailed: '复制失败，请重试。', enlargeImage: '放大图片：{{name}}', imageViewer: '图片查看', tokenDetails: '输入 {{input}} / 输出 {{output}} token',
+  demoWelcome: '本地演示已就绪。发送一条消息，试试流式回复。',
   codingPreset: '编程助手', writingPreset: '写作助手', dataPreset: '数据分析师',
   codingPrompt: '帮助用户理解、编写和检查代码，说明关键实现和验证方法。', writingPrompt: '根据读者和写作目标组织内容，保留原意并改善表达。', dataPrompt: '依据提供的数据分析问题，区分观察与推断，说明数据限制。',
   role: '角色', noRole: '无角色', roles: '管理角色', editRole: '编辑角色', newRole: '新建角色', template: '复制预置模板', name: '名称', instructions: '系统提示词', modelDefault: '默认模型', allowTools: '允许的工具', importRole: '导入 JSON', exportRole: '导出 JSON', save: '保存', deleteRole: '删除角色', confirmDelete: '确认删除此角色？', close: '关闭', invalidRole: '角色 JSON 的字段或格式无效。', agentError: '角色请求失败（HTTP {{status}}）', editChoice: '选择已有角色', loading: '正在加载…',
@@ -12,6 +18,12 @@ export const desktopChatZh = {
 };
 
 export const desktopChatEn: Record<keyof typeof desktopChatZh, string> = {
+  systemMessage: 'System message',
+  invalidOutgoingMessage: 'A chat request must contain only the current user text or images.',
+  historyRefreshError: 'The reply was saved, but message actions are temporarily unavailable. Select this conversation again to retry loading its history.', reloadHistory: 'Reload history',
+  editMessage: 'Edit message', editedMessage: 'Edited message text', deleteMessage: 'Delete message', deleteMessageConfirm: 'Delete this message?', deleteMessageHint: 'This cannot be undone. Dependent tool calls may prevent deletion.', editBranchHint: 'Save creates a new branch and preserves the original conversation and images. Uses the model or automatic routing selected above.', saveBranch: 'Save as a new branch', cancelMessageAction: 'Cancel', deletingMessage: 'Deleting…', hiddenMessage: 'Non-text message',
+  copyMessage: 'Copy message', copiedMessage: 'Message copied', copyFailed: 'Copy failed. Please retry.', enlargeImage: 'Enlarge image: {{name}}', imageViewer: 'Image viewer', tokenDetails: 'Input {{input}} / output {{output}} tokens',
+  demoWelcome: 'Local demo ready. Send a message to try a streaming reply.',
   codingPreset: 'Coding assistant', writingPreset: 'Writing assistant', dataPreset: 'Data analyst',
   codingPrompt: 'Help the user understand, write and review code. Explain key implementation choices and verification methods.', writingPrompt: 'Organize the text for its audience and purpose. Preserve the intended meaning and improve clarity.', dataPrompt: 'Analyze the supplied data, distinguish observations from inferences and explain limitations.',
   role: 'Role', noRole: 'No role', roles: 'Manage roles', editRole: 'Edit role', newRole: 'New role', template: 'Copy a preset', name: 'Name', instructions: 'System prompt', modelDefault: 'Default model', allowTools: 'Allowed tools', importRole: 'Import JSON', exportRole: 'Export JSON', save: 'Save', deleteRole: 'Delete role', confirmDelete: 'Delete this role?', close: 'Close', invalidRole: 'Invalid role JSON or fields.', agentError: 'Role request failed (HTTP {{status}})', editChoice: 'Choose an existing role', loading: 'Loading…',

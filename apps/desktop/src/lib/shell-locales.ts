@@ -1,11 +1,24 @@
 export const shellZh = {
+  engineSettings: { title: '本地引擎', ready: '已就绪', stopped: '已停止', waiting: '等待引擎就绪', unknown: '引擎状态不可用', restarting: '正在重启…', restart: '重启引擎', failed: '引擎重启后未就绪。', startupEngine: '启动至引擎就绪', startupFrame: '启动至界面首帧', unmeasured: '未测得', milliseconds: '{{ms}} 毫秒' },
+  crash: { title: '崩溃诊断', off: '关闭', local: '仅保存到本机', send: '保存并发送到 {{receiver}}', help: '仅记录版本、操作系统及脱敏代码位置。宿主报告仅保存在本机。关闭后停止记录和发送。', error: '无法读取或保存诊断偏好。' },
+  logs: { export: '导出引擎日志', exportHost: '导出桌面日志', error: '无法导出日志，请检查引擎连接。', hostError: '无法读取桌面日志。' },
+  vault: { refreshing: '密钥已应用，正在刷新模型清单…', refreshFailed: '密钥已应用，但模型清单刷新失败。可重新读取，无需再次填写密钥。', reloadProviders: '重新读取模型清单', remove: '移除此密钥', applied: '已应用密钥设置。', title: '模型服务密钥', password: '保险库密码', help: '首次保存时设置密码。重新打开应用后，用此密码解锁。留空的 API 密钥会保留原值。', desktop: '请在桌面应用的正常模式中配置云模型。', legacy: '发现旧版密钥。保存后将加密迁移并清除旧副本。', claude: 'Claude API 密钥', openai: 'OpenAI API 密钥', deepseek: 'DeepSeek API 密钥', gemini: 'Gemini API 密钥', apply: '解锁并应用', ready: '已解锁，模型可在聊天中选择。', unlock: '解锁失败。请检查密码。', missing: '首次保存时请填写至少一个 API 密钥。', engine: '引擎未确认配置。请在引擎就绪后重试。', failed: '无法应用密钥。请检查配置后重试。' },
   updater: {mode: '检查更新的方式', auto: '自动（启动时及每六小时）', manual: '手动', off: '关闭', title: '软件更新', check: '检查更新', install: '安装 {{version}}', confirm: '现在下载并安装 {{version}}？应用可能会重启。', checking: '正在检查更新…', available: '发现新版本 {{version}}', current: '当前已是最新版本。', installing: '正在下载并安装…', installed: '更新已安装。', failed: '更新失败。'},
   sidebar: {
-    new: '新对话', search: '搜索对话…', today: '今天', yesterday: '昨天', older: '更早',
-    rename: '重命名对话', remove: '删除对话',
+    week: '本周', pinned: '已置顶', pin: '置顶', unpin: '取消置顶', archive: '归档', restoreArchive: '恢复到对话列表',
+    actions: '对话操作', more: '对话“{{title}}”的更多操作', archivedView: '已归档对话', backToConversations: '返回对话列表', noArchived: '没有已归档的对话。可通过对话菜单归档。',
+    updateError: '无法更新对话，请检查引擎连接后重试。',
+    new: '新对话', search: '搜索对话…', searching: '正在搜索…', searchError: '搜索失败，请检查引擎连接。', noResults: '没有匹配的对话。', today: '今天', yesterday: '昨天', older: '更早',
+    rename: '重命名对话', remove: '删除对话', cancel: '取消', confirmDelete: '删除对话“{{title}}”及其中的消息？',
+    undoDelete: '撤销最近删除（Ctrl/⌘+Z）',
+    undoDeleteHelp: '仅恢复最近一次成功删除。再次删除或重启引擎后失效。',
   },
   settings: {
     title: '设置', close: '关闭设置', theme: '外观主题', dark: '深色', light: '浅色',
+    closeToTray: '关闭窗口时保留在系统托盘',
+    autostart: '开机启动', autostartHelp: '登录系统时启动 Whikol Agent，默认关闭。', autostartUnavailable: '演示模式不提供开机启动设置。',
+    autostartLoading: '正在读取开机启动设置…', autostartSaving: '正在保存开机启动设置…', autostartReadError: '无法读取开机启动设置，请重试。',
+    autostartWriteError: '开机启动设置未确认，请检查当前状态后重试。', autostartRetry: '重新读取开机启动设置',
     language: '界面语言', system: '跟随系统', claude: 'Anthropic API 密钥（Claude）', openai: 'OpenAI API 密钥',
   },
   tools: {
@@ -18,17 +31,31 @@ export const shellZh = {
     listTools: '读取工具失败（HTTP {{status}}）', callTool: '调用工具失败（HTTP {{status}}）',
     health: '引擎状态检查失败（HTTP {{status}}）', create: '创建对话失败（HTTP {{status}}）',
     update: '更新对话失败（HTTP {{status}}）', remove: '删除对话失败（HTTP {{status}}）', socket: '无法连接到引擎',
+    undo: '恢复对话失败（HTTP {{status}}）', undoExpired: '撤销已失效，可能已被使用或引擎已重启。', undoConflict: '恢复与当前数据或角色冲突，未覆盖现有内容。',
   },
 };
 
 export const shellEn = {
+  engineSettings: { title: 'Local engine', ready: 'Ready', stopped: 'Stopped', waiting: 'Waiting for engine', unknown: 'Engine status unavailable', restarting: 'Restarting…', restart: 'Restart engine', failed: 'The engine did not become ready after restarting.', startupEngine: 'Startup to engine ready', startupFrame: 'Startup to first UI frame', unmeasured: 'Not measured', milliseconds: '{{ms}} ms' },
+  crash: { title: 'Crash reports', off: 'Off', local: 'Save on this device', send: 'Save and send to {{receiver}}', help: 'Includes only the version, operating system, and sanitized code locations. Desktop host reports stay on this device. Turning this off stops collection and sending.', error: 'Could not read or save your crash reporting preference.' },
+  logs: { export: 'Export engine logs', exportHost: 'Export desktop logs', error: 'Could not export logs. Check the engine connection.', hostError: 'Could not read desktop logs.' },
+  vault: { refreshing: 'Keys applied. Refreshing the model list...', refreshFailed: 'Keys were applied, but the model list could not be refreshed. Reload it without entering the keys again.', reloadProviders: 'Reload model list', remove: 'Remove this key', applied: 'Key settings applied.', title: 'Model provider keys', password: 'Vault password', help: 'Choose a password on first save. Unlock with it after restarting the app. Leave an API key blank to keep its value.', desktop: 'Configure cloud models in the desktop app in normal mode.', legacy: 'Keys from an earlier version will be encrypted and the old copy cleared when you save.', claude: 'Claude API key', openai: 'OpenAI API key', deepseek: 'DeepSeek API key', gemini: 'Gemini API key', apply: 'Unlock and apply', ready: 'Unlocked. The models are available in chat.', unlock: 'Could not unlock. Check your password.', missing: 'Enter at least one API key on first save.', engine: 'The engine did not confirm the update. Retry when it is ready.', failed: 'Could not apply keys. Check the configuration and retry.' },
   updater: {mode: 'Update check preference', auto: 'Automatically (at startup and every six hours)', manual: 'Manually', off: 'Off', title: 'Software updates', check: 'Check for updates', install: 'Install {{version}}', confirm: 'Download and install {{version}} now? The app may restart.', checking: 'Checking for updates…', available: 'Version {{version}} is available.', current: 'You are up to date.', installing: 'Downloading and installing…', installed: 'Update installed.', failed: 'Update failed.'},
   sidebar: {
-    new: 'New conversation', search: 'Search conversations…', today: 'Today', yesterday: 'Yesterday', older: 'Earlier',
-    rename: 'Rename conversation', remove: 'Delete conversation',
+    week: 'This week', pinned: 'Pinned', pin: 'Pin', unpin: 'Unpin', archive: 'Archive', restoreArchive: 'Restore to conversations',
+    actions: 'Conversation actions', more: 'More actions for “{{title}}”', archivedView: 'Archived conversations', backToConversations: 'Back to conversations', noArchived: 'No archived conversations. Archive one from its menu.',
+    updateError: 'Could not update the conversation. Check the engine connection and retry.',
+    new: 'New conversation', search: 'Search conversations…', searching: 'Searching…', searchError: 'Search failed. Check the engine connection.', noResults: 'No matching conversations.', today: 'Today', yesterday: 'Yesterday', older: 'Earlier',
+    rename: 'Rename conversation', remove: 'Delete conversation', cancel: 'Cancel', confirmDelete: 'Delete “{{title}}” and its messages?',
+    undoDelete: 'Undo last deletion (Ctrl/⌘+Z)',
+    undoDeleteHelp: 'Restore only the last successful deletion. A new deletion or engine restart replaces it.',
   },
   settings: {
     title: 'Settings', close: 'Close settings', theme: 'Appearance', dark: 'Dark', light: 'Light',
+    closeToTray: 'Keep running in the system tray when the window closes',
+    autostart: 'Launch at login', autostartHelp: 'Start Whikol Agent when you sign in. Off by default.', autostartUnavailable: 'Launch at login is unavailable in demo mode.',
+    autostartLoading: 'Reading launch at login settings…', autostartSaving: 'Saving launch at login settings…', autostartReadError: 'Could not read launch at login settings. Retry.',
+    autostartWriteError: 'The launch at login setting was not confirmed. Check its current state and retry.', autostartRetry: 'Read launch at login settings again',
     language: 'Display language', system: 'System default', claude: 'Anthropic API key (Claude)', openai: 'OpenAI API key',
   },
   tools: {
@@ -41,5 +68,6 @@ export const shellEn = {
     listTools: 'Could not load tools (HTTP {{status}})', callTool: 'Tool call failed (HTTP {{status}})',
     health: 'Engine health check failed (HTTP {{status}})', create: 'Could not create conversation (HTTP {{status}})',
     update: 'Could not update conversation (HTTP {{status}})', remove: 'Could not delete conversation (HTTP {{status}})', socket: 'Could not connect to the engine',
+    undo: 'Could not restore conversation (HTTP {{status}})', undoExpired: 'Undo is no longer available. It may have been used or the engine restarted.', undoConflict: 'Restoration conflicts with current data or roles. Existing content was not overwritten.',
   },
 } satisfies typeof shellZh;

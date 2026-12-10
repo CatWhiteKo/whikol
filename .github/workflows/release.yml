@@ -6,8 +6,17 @@ on:
   pull_request:
     paths:
       - 'apps/desktop/**'
+      - 'packages/**'
+      - 'plugins/**'
+      - 'pnpm-lock.yaml'
+      - 'scripts/stage-engine.ts'
+      - 'scripts/smoke-staged-engine.ts'
+      - 'scripts/package-desktop.ts'
+      - 'scripts/release-version.ts'
+      - '.changeset/**'
+      - 'package.json'
       - '.github/scripts/**'
-      - 'scripts/verify-updater-signature.mjs'
+      - 'scripts/verify-updater-signature.ts'
       - '.github/workflows/release.yml'
   workflow_dispatch:
 
@@ -19,6 +28,11 @@ permissions:
   contents: read
 
 jobs:
+  # 发布必须使用本次标签的审计结果，其他提交的绿色检查不能为它放行。
+  audit-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/dependency-audit.yml
+
   build-desktop:
     name: build (${{ matrix.target }})
     strategy:
@@ -28,10 +42,10 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             bundles: msi
-          - os: macos-latest
+          - os: macos-15
             target: aarch64-apple-darwin
             bundles: app,dmg
-          - os: macos-latest
+          - os: macos-15-intel
             target: x86_64-apple-darwin
             bundles: app,dmg
           # 22.04: AppImage 依赖的 glibc 越旧兼容面越广
@@ -46,7 +60,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       - uses: dtolnay/rust-toolchain@stable
@@ -66,6 +80,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Check release versions
+        run: pnpm version:check
 
       - name: Build workspace packages
         run: pnpm turbo build
@@ -98,6 +115,10 @@ jobs:
           }
           export_if_set TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
           if [ "$RUNNER_OS" = "macOS" ]; then
+            # 正式版必须能在启用 Gatekeeper 的机器上安装，缺少签名或公证配置就停止。
+            for name in APPLE_CERTIFICATE APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+              if [ -z "${!name}" ]; then echo "::error::Missing $name"; exit 1; fi
+            done
             export_if_set APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
           fi
 
@@ -110,8 +131,7 @@ jobs:
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
           if ([string]::IsNullOrEmpty($env:WINDOWS_CERTIFICATE)) {
-            Write-Host 'WINDOWS_CERTIFICATE not set; building unsigned MSI.'
-            exit 0
+            throw 'Release tags require WINDOWS_CERTIFICATE'
           }
           $pfx = Join-Path $env:RUNNER_TEMP 'cert.pfx'
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
@@ -142,8 +162,35 @@ jobs:
           }
           $file = Join-Path $env:RUNNER_TEMP 'release.conf.json'
           $config | ConvertTo-Json -Depth 8 | Set-Content $file -Encoding utf8NoBOM
-          pnpm tauri build --target $env:BUILD_TARGET --bundles $env:BUNDLES --config $file
+          pnpm --workspace-root package:desktop --target $env:BUILD_TARGET --bundles $env:BUNDLES --config $file
           exit $LASTEXITCODE
+
+      - name: Verify Windows installer signature
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem 'apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi' -File)
+          if (!$files.Count) { throw 'No MSI to verify' }
+          foreach ($file in $files) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $env:WINDOWS_THUMBPRINT) {
+              throw "MSI signature verification failed: $($file.Name)"
+            }
+          }
+
+      - name: Verify macOS app signature and notarization
+        if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apps=(apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app)
+          (( ${#apps[@]} > 0 ))
+          for app in "${apps[@]}"; do
+            codesign --verify --deep --strict "$app"
+            xcrun stapler validate "$app"
+            spctl --assess --type execute "$app"
+          done
 
       - uses: actions/upload-artifact@v4
         with:
@@ -158,15 +205,18 @@ jobs:
 
   draft-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build-desktop
+    needs: [build-desktop, audit-release]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@v4
         with:
           pattern: whikol-agent-*
@@ -176,7 +226,7 @@ jobs:
       - name: Collect signed updates across all four targets
         env:
           WHIKOL_UPDATER_PUBLIC_KEY: ${{ vars.WHIKOL_UPDATER_PUBLIC_KEY }}
-        run: node .github/scripts/update-manifest.mjs artifacts release
+        run: pnpm exec tsx .github/scripts/update-manifest.ts artifacts release
       - name: Upload draft
         env:
           GH_TOKEN: ${{ github.token }}

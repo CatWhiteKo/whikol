@@ -12,6 +12,9 @@
     "test": {
       "dependsOn": ["^build"]
     },
+    "@whikol/engine#test": {
+      "dependsOn": ["build"]
+    },
     "dev": {
       "cache": false,
       "persistent": true

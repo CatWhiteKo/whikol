@@ -2,6 +2,9 @@ import type { ChatChunk, ChatRequest } from '@whikol/core';
 import { A2AClient, A2AService } from '@whikol/plugin-a2a-bridge';
 import { sqliteStoragePlugin } from '@whikol/plugin-storage-sqlite';
 import { expect, it } from 'vitest';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
 import { WhikolKernel } from '../kernel.js';
 import { startEngineServer } from '../server.js';
 
@@ -22,6 +25,7 @@ async function setup(allowedTools: string[]) {
       prompts.push(request);
       const last = request.messages.at(-1)?.content[0];
       yield { type: 'text_delta', text: `已处理：${last?.type === 'text' ? last.text : ''}` };
+      yield { type: 'done' };
     },
   });
   for (const name of ['preview', 'publish']) {
@@ -30,6 +34,35 @@ async function setup(allowedTools: string[]) {
   const server = await startEngineServer(kernel, { port: 0, allowedTools });
   return { kernel, role, prompts, server, base: `http://127.0.0.1:${server.port}` };
 }
+
+it('代理改写 Host 后客户端仍能通过公开卡片发现和执行任务', async () => {
+  const { kernel, role, server, base } = await setup([]);
+  // 分开绑定代理与引擎端口，确保发现成功后 RPC 确实走卡片指定的公开路径。
+  const proxy = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const upstream = await fetch(base + (request.url === '/peer/rpc' ? '/a2a' : request.url), {
+      method: request.method, body: chunks.length ? Buffer.concat(chunks) : undefined,
+    });
+    response.writeHead(upstream.status).end(await upstream.text());
+  });
+  try {
+    proxy.listen(0, '127.0.0.1');
+    await once(proxy, 'listening');
+    const origin = 'http://127.0.0.1:' + (proxy.address() as AddressInfo).port;
+    await kernel.loadPlugin('a2a-server', A2AService, {
+      agentId: role.id, name: '协作', description: '代理验收', publicEndpoint: origin + '/peer/rpc',
+      skills: [{ id: 'summary', name: '摘要', description: '摘要' }],
+    }).await();
+    const client = new A2AClient(origin);
+    expect((await client.card()).url).toBe(origin + '/peer/rpc');
+    expect(await client.send('跨端口任务')).toMatchObject({ state: 'completed', text: '已处理：跨端口任务' });
+  } finally {
+    proxy.close();
+    await server.close();
+    await kernel.dispose();
+  }
+});
 
 it('未启用 A2A 服务时发现与 RPC 端点均返回 404', async () => {
   const { kernel, server, base } = await setup([]);

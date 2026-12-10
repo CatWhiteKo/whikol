@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { engineClient, type PluginInfo } from '../../lib/engine-client.js';
+import { ToolPermissions } from './ToolPermissions.js';
 
 const control = 'rounded border border-[var(--border)] bg-[var(--bg-primary)] px-3 py-1.5';
 
@@ -83,6 +84,7 @@ export function PluginsView({ back }: { back: () => void }) {
   }, [revision]);
   return <main className="min-w-0 flex-1 overflow-auto p-5"><div className="mx-auto max-w-3xl space-y-3">
     <header className="flex items-center justify-between"><h1 className="text-lg font-semibold">{t('title')}</h1><button className={control} onClick={back}>{t('back')}</button></header>
+    <ToolPermissions key={revision}/>
     {loading && <p role="status">{t('loading')}</p>}
     {error && <div role="alert"><p>{error}</p><button className={control} onClick={() => setRevision(revision + 1)}>{t('retry')}</button></div>}
     {!loading && !error && !plugins.length && <p>{t('empty')}</p>}

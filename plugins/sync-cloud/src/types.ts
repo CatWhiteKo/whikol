@@ -1,10 +1,6 @@
-import type { Conversation } from '@whikol/core';
-import type { StoredMessage } from '@whikol/sdk';
+import type { SyncHistory } from '@whikol/sdk';
 
-export interface SyncSnapshot {
-  conversations: Conversation[];
-  messages: StoredMessage[];
-}
+export type SyncSnapshot = SyncHistory;
 
 export interface SyncBackend {
   readonly id: string;
@@ -14,7 +10,7 @@ export interface SyncBackend {
 }
 
 export interface SyncConflict {
-  kind: 'conversation';
+  kind: 'conversation' | 'preference';
   id: string;
   localUpdatedAt: string;
   remoteUpdatedAt: string;

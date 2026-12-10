@@ -1,0 +1,4 @@
+[toolchain]
+# 与原生 CI 使用相同的稳定通道，依赖的最低版本另由 Cargo.toml 约束。
+channel = "stable"
+profile = "minimal"

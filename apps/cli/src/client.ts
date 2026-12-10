@@ -1,4 +1,4 @@
-import type { ChatChunk, Message } from '@whikol/core';
+import type { ChatChunk } from '@whikol/core';
 import { WebSocket } from 'ws';
 
 export class EngineClient {
@@ -29,15 +29,8 @@ export class EngineClient {
     const conversationId = existing ?? (await this.request<{ conversation: { id: string } }>(
       '/conversations', 'POST', { title: Array.from(text).slice(0, 36).join('') },
     )).conversation.id;
-    const messages: Message[] = [];
-    if (existing) {
-      // HTTP 和 WS 共用引擎内的 SQLite。重开 CLI 时也必须带回完整工具往返和桌面的最新回复。
-      const conversations = await this.request<{ conversations: { id: string }[] }>('/conversations?includeArchived=true');
-      if (!conversations.conversations.some(item => item.id === existing)) throw new Error(`找不到会话 ${existing}`);
-      const history = await this.request<{ messages: Message[] }>(`/conversations/${encodeURIComponent(existing)}/messages`);
-      messages.push(...history.messages.map(({ role, content }) => ({ role, content })));
-    }
-    messages.push({ role: 'user', content: [{ type: 'text', text }] });
+    // 历史由引擎在会话锁内读取；CLI 只提交本轮提问，避免读回后再上传过期或跨会话内容。
+    const messages = [{ role: 'user', content: [{ type: 'text', text }] }];
     const ws = new WebSocket(this.origin.replace(/^http/, 'ws') + '/ws');
     return new Promise((resolve, reject) => {
       ws.once('open', () => ws.send(JSON.stringify({ type: 'chat', conversationId,

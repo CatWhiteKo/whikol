@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { Service, type Context } from '@whikol/sdk';
+import { Service, type Context, type DeletionTarget } from '@whikol/sdk';
 import { getLoadablePath } from 'sqlite-vec';
 import { embedText } from './embedding.js';
 
@@ -15,6 +15,10 @@ export interface MemoryEntry {
 }
 
 export type MemoryInput = Pick<MemoryEntry, 'conversationId' | 'messageId' | 'text'>;
+export type MemoryConversationSnapshot = ReadonlyArray<MemoryEntry & { embedding: Uint8Array }>;
+export class MemoryRestoreConflict extends Error {
+  constructor() { super('memory-exists'); this.name = 'MemoryRestoreConflict'; }
+}
 export interface MemoryConfig { dbPath: string }
 declare module 'cordis' {
   interface Context { memoryVector: MemoryVectorService }
@@ -105,6 +109,70 @@ export class MemoryVectorService extends Service {
 
   clearConversation(id: string): number {
     return Number(this.db.prepare('DELETE FROM memory_entries_v1 WHERE conversation_id=?').run(id).changes);
+  }
+
+  purgeDeletedTargets(targets: readonly DeletionTarget[]): number {
+    if (!targets.length) return 0;
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const conversation = this.db.prepare('DELETE FROM memory_entries_v1 WHERE conversation_id=?');
+      const message = this.db.prepare('DELETE FROM memory_entries_v1 WHERE conversation_id=? AND message_id=?');
+      let removed = 0;
+      // 只服从仍然有效的明确删除目标，不以来源缺失猜删独立记忆，也不重建或覆盖人工编辑。
+      for (const target of targets) removed += Number(target.kind === 'conversation'
+        ? conversation.run(target.conversationId).changes
+        : message.run(target.conversationId, target.messageId).changes);
+      this.db.exec('COMMIT');
+      return removed;
+    } catch (error) {
+      // 整批失败须保留原向量；下次启动重试相同目标，不需要跨库提交或新增清理标记。
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  takeConversation(id: string): MemoryConversationSnapshot {
+    return this.takeEntries(id);
+  }
+
+  takeMessage(conversationId: string, messageId: string): MemoryConversationSnapshot {
+    return this.takeEntries(conversationId, messageId);
+  }
+
+  private takeEntries(id: string, messageId?: string): MemoryConversationSnapshot {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const where = messageId === undefined ? 'conversation_id=?' : 'conversation_id=? AND message_id=?';
+      const params = messageId === undefined ? [id] : [id, messageId];
+      // 保存实际存在的条目及原向量，不能从消息重建并复活用户先前单独删除的记忆。
+      const rows = this.db.prepare(`SELECT ${fields}, embedding FROM memory_entries_v1 WHERE ${where} ORDER BY created_at,id`)
+        .all(...params) as unknown as Array<MemoryEntry & { embedding: Uint8Array }>;
+      const snapshot = rows.map(row => ({ ...row, embedding: Uint8Array.from(row.embedding) }));
+      this.db.prepare(`DELETE FROM memory_entries_v1 WHERE ${where}`).run(...params);
+      this.db.exec('COMMIT');
+      return snapshot;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  restoreConversation(snapshot: MemoryConversationSnapshot): void {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const exists = this.db.prepare('SELECT 1 FROM memory_entries_v1 WHERE id=? OR (conversation_id=? AND message_id=?)');
+      const insert = this.db.prepare(`INSERT INTO memory_entries_v1
+        (id,conversation_id,message_id,text,created_at,embedding) VALUES (?,?,?,?,?,?)`);
+      for (const entry of snapshot) {
+        if (exists.get(entry.id, entry.conversationId, entry.messageId)) throw new MemoryRestoreConflict();
+        insert.run(entry.id, entry.conversationId, entry.messageId, entry.text, entry.createdAt, entry.embedding);
+      }
+      // 不走 put/upsert，其他来源的记忆或用户在删除后产生的修改不能被撤销覆盖。
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   search(query: string, k: number, excludeConversationId?: string): MemoryEntry[] {
